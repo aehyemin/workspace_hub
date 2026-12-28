@@ -35,15 +35,16 @@ aside footer{padding-top:16px}
 @media(max-width:640px){.event{display:grid;grid-template-columns:39px 1fr auto auto;gap:6px 9px;padding:12px 0;border-bottom:1px solid var(--line)}.event i{display:none}.event .grow{grid-row:2;grid-column:2/-1}.event .src{justify-self:start}.summary{padding:16px}.summary h2{font-size:18px}.nextstep .icon{display:none}.nextstep{display:block;padding:13px}.nextstep button{margin-top:12px}.ptabs{margin:12px 0 15px}.hero>svg{width:35%}}
 
 /* Reading rhythm and keyboard navigation */
+html{font-size:87.5%}
 body{
- --muted:#53635e;--line:#dde5e2;--green:#086650;--space:clamp(18px,2.1vw,26px);
+ --muted:#53635e;--line:#dde5e2;--green:#086650;--space:clamp(15px,1.7vw,21px);
  font-family:"Segoe UI","Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR",sans-serif;
  font-size:1rem;line-height:1.78;letter-spacing:normal;color:#202d29;
  word-break:keep-all;overflow-wrap:anywhere;line-break:strict
 }
 article{width:min(900px,calc(100% - 80px));margin:40px auto 96px}
 h1,h2,h3{letter-spacing:-.025em;line-height:1.43;text-wrap:balance;color:#192924}
-h1{font-size:1.85rem;margin:0 0 10px}
+h1{font-size:1.7rem;margin:0 0 10px}
 h2{font-size:1.2rem;margin:36px 0 14px;gap:12px}
 h3{font-size:1.075rem;margin:12px 0 6px}
 p{margin:10px 0 16px}
@@ -52,7 +53,7 @@ p:last-child,.panel>:last-child,.soft>:last-child{margin-bottom:0}
 .sub,.update div,small,time,.link,h2 button,.summary small,.update time{font-size:.875rem;line-height:1.65}
 .sub{margin:6px 0 0;color:var(--muted)}
 button,.outline,.primary,.tabs button,aside button,.update b{font-size:.94rem;line-height:1.5}
-button,.outline,.primary{padding:9px 14px;min-height:40px;max-width:100%;overflow-wrap:anywhere}
+button,.outline,.primary{padding:9px 14px;min-height:36px;max-width:100%;overflow-wrap:anywhere}
 button:disabled{cursor:default;opacity:.58}
 button.check{min-height:20px;width:20px;height:20px;padding:0}
 button.link{min-height:36px;padding:6px 9px}
@@ -60,7 +61,7 @@ a.outline{text-decoration:none;box-sizing:border-box}
 :where(button,a,summary,input,select,textarea):focus-visible{outline:3px solid #15755d;outline-offset:3px}
 aside{width:248px;padding:0 14px 12px;font-size:.94rem}
 main{margin-left:248px}
-aside button{margin:2px 0;padding:10px 12px}
+aside button{margin:2px 0;padding:8px 12px}
 aside small{font-size:.84rem;margin:22px 12px 8px}
 aside .brand{font-size:1.02rem;letter-spacing:-.02em;white-space:nowrap;padding:18px 4px 20px}
 .brand button{min-height:32px;flex:none}
@@ -105,7 +106,7 @@ form .flex input,.flex>input.grow{margin:0}
 form.panel>button,.panel form>button{margin-top:6px}
 #oc>.lead{margin:8px 0 18px}
 #ocSearch,#noteQuery{margin:20px 0}
-#matches .item{padding:16px 8px}
+#matches .item{padding:12px 8px}
 #matches .item .grow button{font-weight:600}
 .message{margin:18px 0 0;scroll-margin-top:28px}
 .message.request{background:#f3f9f6;border-color:#d9e9e2}
@@ -154,6 +155,8 @@ dialog h2 button{padding:6px 8px;min-height:36px}
  pre{padding:12px}
  .prose,.message-body{line-height:1.8}
 }
+small,.pill,.src,.status,.navfoot,aside small,.message time{font-size:max(12px,.86rem)}
+@media(max-width:640px){input,textarea,select,form label input{font-size:16px}}
 </style>
 <aside></aside><main><button id="menu" aria-label="메뉴 펼치기" onclick="toggleSide()"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" fill="none"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M8 3v14"/></svg></button><article></article></main><dialog></dialog><div id="toast" role="status"></div>
 <script>
@@ -343,7 +346,25 @@ const repos=(()=>{
     if(i<0)data.push(r);
     else if(old.repo===r.repo&&old.folder===r.folder&&old.branch===r.branch)data[i]=Object.assign(old,r);
     else {r.commit='';data[i]=r}
-    closeBox();render();
+    mix.relink();mix.syncRepo(i<0?data[data.length-1]:data[i]);closeBox();render();
+  }
+  const key=r=>r.repo+'@'+r.branch;
+  let approved=[],polling=false;
+  const errors=new Map();
+  function applySnapshot(r,snap,name){
+    const records=Object.entries(snap.files).filter(([path])=>!r.folder||path.startsWith(r.folder+'/'));
+    if(!records.length&&(!r.files||!r.folder||!snap.commit))throw Error('지정한 폴더에 파일이 없어. ZIP과 폴더 이름을 확인해.');
+    const next=new Map(records),changes=[];
+    if(r.files){
+      next.forEach((v,k)=>{if(r.files.get(k)!==v)changes.push([k,r.files.has(k)?'수정':'추가'])});
+      r.files.forEach((v,k)=>{if(!next.has(k))changes.push([k,'삭제'])});
+    }
+    if(!r.files||changes.length||snap.commit&&r.commit!==snap.commit){
+      r.answer='';r.changes=changes;r.first=!r.files;r.files=next;r.file=name;r.commit=snap.commit||'';
+    }
+    errors.delete(key(r));
+    mix.syncRepo(r,snap.reviews);
+    return changes.length;
   }
   async function load(i,file){
     if(!file)return;
@@ -354,17 +375,44 @@ const repos=(()=>{
     r.loading=true;
     try{
       const snap=await reader.input('/snapshot',file);
-      const records=Object.entries(snap.files).filter(([name])=>!r.folder||name.startsWith(r.folder+'/'));
-      if(!records.length)throw Error('지정한 폴더에 파일이 없어. ZIP과 폴더 이름을 확인해.');
-      const next=new Map(records);
-      const changes=[];
-      if(r.files){
-        next.forEach((v,k)=>{if(r.files.get(k)!==v)changes.push([k,r.files.has(k)?'수정':'추가'])});
-        r.files.forEach((v,k)=>{if(!next.has(k))changes.push([k,'삭제'])});
-      }
-      r.answer='';r.changes=changes;r.first=!r.files;r.files=next;r.file=file.name;r.commit=snap.commit;
-      render();toast(r.first?'첫 ZIP을 비교 기준으로 등록했어.':'변경 파일 '+changes.length+'개')
+      if(data[i]!==r)return;
+      const first=!r.files,count=applySnapshot(r,snap,file.name);
+      render();toast((first?'첫 ZIP 등록':'변경 파일 '+count+'개')+' · 통합 맥락 반영')
     }catch(e){toast(e.message)}finally{r.loading=false}
+  }
+  async function toggle(i){
+    const r=data[i];
+    if(window.teamView||!r)return;
+    const enabled=!approved.includes(key(r));
+    if(enabled&&!confirm(r.repo+' · '+r.branch+' 공개 ZIP을 시작할 때, 전체 새로고침 때, 10분마다 GitHub에서 받을까? 저장소와 브랜치 이름만 요청에 사용해.'))return;
+    try{
+      approved=await reader.input('/public-repos',JSON.stringify({repo:r.repo,branch:r.branch,enabled}));
+      errors.delete(key(r));render();
+      if(enabled){await poll(false,key(r));render()}
+    }catch(e){toast(e.message)}
+  }
+  async function poll(init=false,only=''){
+    if(window.teamView||polling)return 0;
+    polling=true;
+    try{
+      if(init)approved=await reader.input('/public-repos','');
+      let changed=0;
+      for(const k of new Set(data.map(key))){
+        if(!approved.includes(k)||only&&only!==k)continue;
+        const r=data.find(x=>key(x)===k);
+        if(!r)continue;
+        try{
+          const snap=await reader.input('/public-repos',JSON.stringify({repo:r.repo,branch:r.branch}));
+          if(!approved.includes(k))continue;
+          for(const x of data.filter(x=>key(x)===k&&!x.loading)){
+            const before=x.files;
+            try{applySnapshot(x,snap,'GitHub · '+x.branch);if(before!==x.files)changed++}
+            catch(e){errors.set(k,e.message)}
+          }
+        }catch(e){errors.set(k,e.message)}
+      }
+      return changed
+    }finally{polling=false}
   }
   function fileList(i,query='',limit=80){
     const r=data[i],term=query.trim().toLowerCase();
@@ -383,6 +431,8 @@ const repos=(()=>{
       const summary=r.changes?.slice(0,3).map(([n,t])=>n+' '+t).join(' · ')||'';
       return `<section class="panel" style="overflow-wrap:anywhere"><div class="flex"><b class="green">${esc(r.area)}</b>${badge(esc(r.who))}<small class="right">${status}</small></div>
       <h3>${esc(r.repo)} ${r.folder?' / '+esc(r.folder):''}</h3>
+      ${!compact&&window.reader&&!window.teamView?'<button class="outline" onclick="repos.toggle('+i+')">'+(approved.includes(key(r))?'GitHub 자동 조회 끄기':'공개 GitHub 자동 조회 켜기')+'</button>':''}
+      ${errors.has(key(r))?'<p role="alert">'+esc(errors.get(key(r)))+'</p>':''}
       ${!compact&&r.files?`<details class="repo-files" ontoggle="if(this.open)repos.searchFiles(${i})"><summary>전체 파일 · ${r.files.size}개</summary><input type="search" placeholder="파일명 또는 경로 검색" aria-label="저장소 파일 검색" id="fileSearch${i}" oninput="repos.searchFiles(${i})"><div id="fileList${i}"></div></details>`:''}
       ${!compact&&!r.files?'<p class="sub">저장소의 첫 ZIP을 선택하면 전체 파일 목록이 보여. 다음 ZIP부터 변경 사항을 비교해.</p>':''}
       ${summary?'<p>'+esc(summary)+'</p>':''}
@@ -398,7 +448,7 @@ const repos=(()=>{
     if(selected)return link({...selected,commit:''},r.commit||r.linkedCommit);
     return r.repo?link({repo:r.repo},r.commit):'';
   }
-  return {form,save,load,cards,searchFiles,fileList,link,parse,sha,recordLink,data,
+  return {form,save,load,poll,toggle,applySnapshot,errors,cards,searchFiles,fileList,link,parse,sha,recordLink,data,
     review(i){localDesk.review('repo',i)},
     preview(i){const r=data[i];return JSON.stringify({area:r.area,folder:r.folder,changes:r.changes?.slice(0,250),commit:r.commit},null,2)}
   };
@@ -483,7 +533,7 @@ const mix=(()=>{
   }
   function move(i,j){
     if(!groups[j]||j===group)return;
-    delete groups[group].analysis;route(items().splice(i,1)[0],j);
+    delete groups[group].analysis;route({...items().splice(i,1)[0],automatic:false},j);
     render()
   }
   function organize(){
@@ -565,7 +615,7 @@ const mix=(()=>{
   }
   let revision=null,baseline=null;
   function stateData(){
-    return {group,areas,tasks,groups:groups.map(g=>({...g,items:g.items.map(r=>({...r,refIndex:repos.data.indexOf(r.repoRef),repoRef:undefined}))})),
+    return {group,areas,tasks,groups:groups.map(g=>({...g,items:g.items.map(r=>({...r,text:r.type==='OpenCode'&&r.rows?.length?'':r.text,refIndex:repos.data.indexOf(r.repoRef),repoRef:undefined}))})),
         repos:repos.data.map(r=>({...r,files:r.files?[...r.files]:null,answer:undefined}))};
   }
   function fingerprint(data){return JSON.stringify({...data,group:0})}
@@ -581,6 +631,7 @@ const mix=(()=>{
         const records=saved.repos.map(r=>({...r,files:r.files?new Map(r.files):null,loading:false}));
         for(const g of saved.groups)for(const r of g.items){
           if(!['Git','로컬','ChatGPT','OpenCode','Obsidian'].includes(r.type))throw Error('알 수 없는 기록이 있어.');
+          if(r.type==='OpenCode'&&!r.text&&r.rows?.length)r.text=sessionEntry(r,r.rows).text;
           r.repoRef=records[r.refIndex]
         }
         repos.data.push(...records);
@@ -603,15 +654,19 @@ const mix=(()=>{
     }catch{}
   }
   async function saveLocal(){
+    if(reader.isSyncing?.())return toast('자동 연결이 끝나면 저장해 줘.');
     if(!revision)return toast('로컬 저장소 연결 상태를 확인해.');
     try{
       const data=stateData(),stamp=fingerprint(data);
+      const conversations=groups.reduce((n,g)=>n+g.items.filter(r=>r.type==='OpenCode').length,0);
+      if(!window.teamView&&conversations&&typeof confirm==='function'&&!confirm('OpenCode 대화 '+conversations+'건과 미분류를 포함한 모든 업무가 저장돼. 팀 공유 시 팀원이 원문을 볼 수 있어. 저장할까?'))return;
       const res=await reader.input('/state',JSON.stringify({revision,data,plans:plans()}));
       if(res.conflict)return modal('다른 사람이 먼저 저장했어','<p>내 변경은 이 화면에만 남아 있어. 필요한 내용을 복사한 뒤 최신 저장본을 열어.</p><pre>'+esc(groups[group].memo||'')+'</pre><button class="outline" onclick="location.reload()">저장본 다시 열기</button>');
       revision=res.revision;baseline=stamp;handoffs=res.handoffs||{};render();toast(Object.values(handoffs).some(v=>v.error)?'업무 저장 완료 · 인계 파일 확인 필요':'업무 저장 완료')
     }catch(e){toast('저장 실패 · 용량(32MB)과 폴더를 확인해.')}
   }
   function put(entry){
+    if(groups[0].excluded)groups[0].excluded=groups[0].excluded.filter(x=>x!==stampId(entry));
     if(group===0){
       const a=String(entry.id).startsWith('flow:')&&entry.type==='로컬'?{area:'DataStage',topic:'Flow 분석'}:classify(source(entry));
       const known=groups.findIndex((g,i)=>i&&g.items.some(r=>r.type===entry.type&&r.id===entry.id&&(entry.type!=='Obsidian'||r.title===entry.title)));
@@ -662,11 +717,104 @@ const mix=(()=>{
       const ids=rows.map(put);go(8);toast(ids.length===1?groups[ids[0]].name+'에 연결했어.':'GPT 기록 '+ids.length+'건 연결');
     }catch(e){toast(e instanceof SyntaxError?'JSON 형식을 확인해.':e.message)}
   }
+  let directoryIndex=new Map();
+  function matchRepo(sid){
+    const dirs=directoryIndex.get(sid);
+    if(!dirs)return;
+    const matches=repos.data.filter(r=>dirs.includes(r.repo.split('/').pop().toLowerCase()));
+    if(matches.length===1)return matches[0]
+  }
+  function relink(){
+    for(const g of groups)for(const r of g.items){
+      if(r.type!=='OpenCode'||r.repoRef&&!r.autoRef)continue;
+      const ref=matchRepo(r.id);
+      if(ref){r.repoRef=ref;r.autoRef=true}
+      else if(r.autoRef){delete r.repoRef;delete r.autoRef}
+    }
+  }
+  function indexSessions(all){
+    directoryIndex=new Map(all.map(s=>[s.id,(s.directory||'').replaceAll('\\','/').toLowerCase().split('/')]));
+    relink();
+  }
+  const stampId=r=>r.type+'|'+r.id;
+  const excluded=r=>groups[0].excluded?.includes(stampId(r));
+  function syncEntry(r,area='',topic=''){
+    if(excluded(r))return;
+    let found=false;
+    groups.forEach((g,j)=>{
+      const old=g.items.find(x=>x.type===r.type&&x.id===r.id);
+      if(!old)return;
+      found=true;
+      if(old.automatic&&r.type==='OpenCode'&&j===0&&area){
+        g.items.splice(g.items.indexOf(old),1);delete g.analysis;
+        route({...old,...r},target(area,topic||'일반'));return
+      }
+      if(old.automatic&&j!==0&&r.type==='Git'&&area&&topic&&
+         (areaFor(g)!==area||g.name===area+' / 일반'&&topic!=='일반')){
+        g.items.splice(g.items.indexOf(old),1);delete g.analysis;
+        route({...old,...r},target(area,topic));return
+      }
+      if(old.text===r.text&&old.title===r.title&&old.updated===r.updated&&old.area===r.area&&
+         (r.type!=='OpenCode'||JSON.stringify(old.rows)===JSON.stringify(r.rows)))return;
+      route({...old,...r},j)
+    });
+    if(found)return;
+    const clue=classify(source(r));
+    const a=area||clue.area;
+    const t=topic||(a===clue.area&&clue.topic)||'일반';
+    const matches=groups.map((g,i)=>areaFor(g)===a&&t!=='일반'&&g.name.split(' / ').slice(1).join(' / ').includes(t)?i:0).filter(Boolean);
+    const j=matches.length===1?matches[0]:target(a,t);
+    route({...r,automatic:true},j);
+  }
+  function gitEntry(r){
+    const name=[r.repo,r.branch,r.folder].filter(Boolean).join(' / ');
+    const files=(r.changes||[]).map(([p,k])=>k+' · '+p);
+    if(!files.length&&r.files)files.push('전체 파일 '+r.files.size+'개',...[...r.files.keys()].slice(0,40));
+    return {type:'Git',area:r.area,id:name,title:name,repo:r.repo,repoRef:r,commit:r.commit,
+      text:name+' · '+(r.commit||'커밋 미지정')+' · '+(r.file||'ZIP 미연결')+'\n'+files.join('\n')};
+  }
+  function syncRepo(r,reviews){
+    const entry=gitEntry(r);
+    const clue=classify([r.area,r.folder,r.repo,...(r.changes||[]).map(x=>x[0])].join(' '));
+    const detail=classify(entry.text);
+    const topic=clue.area===r.area&&clue.topic||detail.area===r.area&&detail.topic||'일반';
+    syncEntry(entry,r.area,topic);
+    if(r.who==='내 저장소'&&!r.folder&&reviews?.length){
+      for(const gpt of parseGPT(reviews,r.repo)){
+        if(gpt.repo&&gpt.repo.toLowerCase()!==r.repo.toLowerCase())continue;
+        syncEntry({...gpt,repoRef:r},r.area,topic);
+      }
+    }
+  }
+  function sessionEntry(s,rows){
+    return {type:'OpenCode',id:s.id,title:s.title,updated:s.updated,rows,
+      text:rows.map(r=>(r.role==='user'?'나':'OpenCode')+' · '+r.text).join('\n\n')};
+  }
+  function needsSession(s){
+    if(excluded({type:'OpenCode',id:s.id}))return false;
+    const existing=groups.flatMap(g=>g.items).filter(r=>r.type==='OpenCode'&&r.id===s.id);
+    return !existing.length||!s.updated||existing.some(r=>r.updated!==s.updated||r.title!==s.title)
+  }
+  function syncSession(s,rows){
+    if(!rows.length)return;
+    const entry=sessionEntry(s,rows);
+    const clue=classify([s.directory,s.title,rows.find(m=>m.role==='user')?.text].join(' '));
+    const ref=matchRepo(s.id);
+    if(ref&&!groups.some(g=>g.items.some(r=>r.type==='OpenCode'&&r.id===s.id&&r.repoRef))){
+      entry.repoRef=ref;entry.autoRef=true;
+    }
+    const full=clue.area&&clue.topic?clue:classify(source(entry));
+    const area=clue.area||full.area||ref?.area;
+    syncEntry(entry,area,clue.topic||(full.area===area?full.topic:''))
+  }
   function attachSession(s,rows){
     if(!s||!rows.length)return;
-    put({type:'OpenCode',id:s.id,title:s.title,rows,
-      text:rows.map(r=>(r.role==='user'?'나':'OpenCode')+' · '+r.text).join('\n\n')});
-    go(8);
+    if(group)for(const [j,g] of groups.entries()){
+      if(j===group)continue;
+      const n=g.items.findIndex(r=>r.type==='OpenCode'&&r.id===s.id&&r.automatic);
+      if(n>=0){g.items.splice(n,1);delete g.analysis}
+    }
+    put(sessionEntry(s,rows));go(8)
   }
   function daily(i){
     const n=notes[i];
@@ -703,7 +851,16 @@ const mix=(()=>{
       notes=data.notes;skipped=data.skipped;connected=true;
       if(jump){page=2;filter=3;scrollTo(0,0)}
       if(page===2&&filter===3||page===7)render();
-      toast('메모 '+notes.length+'개를 읽었어. 연결한 구역은 다시 선택하면 갱신돼.');
+      let updated=0;
+      for(const g of groups)for(const r of g.items.filter(r=>r.type==='Obsidian')){
+        const n=notes.find(n=>r.id===n.path+'#'+r.part.line);
+        const part=n?.sections.find(p=>p.line===r.part.line&&p.title===r.part.title);
+        if(part&&JSON.stringify(part)!==JSON.stringify(r.part)){
+          Object.assign(r,{part,text:part.text,date:n.date});delete g.analysis;updated++
+        }
+      }
+      if(updated){localDesk.reset();if(page===8)render()}
+      toast('메모 '+notes.length+'개 확인 · 연결 구역 '+updated+'개 갱신');
     }catch(e){toast(e.message)}finally{loading=false}
   }
   function settings(){
@@ -783,6 +940,7 @@ const mix=(()=>{
   }
   function view(){
     return `<h1>통합 맥락</h1><p class="lead">같은 업무의 기록을 연결하면 계획과 실행 결과를 한곳에서 볼 수 있어.</p>
+    ${window.reader&&!window.teamView?'<div class="soft"><b>자동 연결</b><p id="syncStatus" role="status">'+esc(reader.syncStatus?.()||'로컬 자료 확인 중…')+'</p><small>모든 로컬 대화와 등록한 저장소를 업무별로 묶어. 업무 저장 시 미분류 대화까지 팀에 공유돼.</small></div>':''}
     <div class="flex" style="margin:18px 0"><select class="grow" style="margin:0" aria-label="업무 선택" onchange="mix.choose(this.selectedIndex)">${groups.map((g,i)=>'<option '+(group===i?'selected':'')+'>'+esc(g.name)+' ('+g.items.length+')</option>').join('')}</select><button class="outline" onclick="mix.newGroup()">＋ 세부 업무</button></div>
     <div class="flex source-actions"><input type="file" id="gptFile" style="display:none" accept=".json,.zip" onchange="mix.addFile(this.files[0]);this.value=''"><button class="outline" onclick="$('#gptFile').click()">＋ GPT 기록</button><button class="outline" onclick="mix.pick(1)">＋ OpenCode 대화</button><button class="outline" onclick="mix.pick(3)">＋ Obsidian 메모</button><button class="outline" onclick="go(7)">＋ Git</button><button class="outline" onclick="mix.docs()">＋ 로컬 문서</button><button class="outline" onclick="go(11);filter=2;render()">＋ Flow</button></div>
     <div class="save-bar">${window.reader?'<button class="primary" onclick="mix.saveLocal()">업무 저장</button> <button class="outline" onclick="mix.reload()">최신 저장본 열기</button> <small>팀 공유 시 저장한 대화와 메모는 팀원 모두에게 보여.</small>':'미리보기에서는 새로고침하면 연결이 초기화돼.'}</div>
@@ -812,18 +970,25 @@ const mix=(()=>{
       modal('분류 변경','<form onsubmit="event.preventDefault();closeBox();mix.move('+i+',this.elements.dest.selectedIndex)"><select name="dest">'+groups.map((g,j)=>'<option '+(group===j?'selected':'')+'>'+esc(g.name)+' ('+g.items.length+')</option>').join('')+'</select><button class="primary">이동</button></form>')
     },restore,saveLocal,attach(entry){put(entry);go(8)},
     git(i){
-      const r=repos.data[i];
-      const name=[r.repo,r.branch,r.folder].filter(Boolean).join(' / ');
-      put({type:'Git',area:r.area,id:name,title:name,repo:r.repo,repoRef:r,commit:r.commit,text:name+' · '+(r.commit||'커밋 미지정')+' · '+(r.file||'ZIP 미연결')+'\n'+(r.changes||[]).map(([p,k])=>k+' · '+p).join('\n')});
-      go(8)
-    },statusCards,settings,linkRecord,preview,
-    assign(i,j,sha){const r=items()[i];r.repoRef=repos.data[j];r.linkedCommit=repos.sha(sha);r.commit='';closeBox();render()}, daily,scan,notesView,noteList,addFile,attachSession,attachNote,
+      const entry=gitEntry(repos.data[i]);
+      if(group)for(const [j,g] of groups.entries()){
+        if(j===group)continue;
+        const n=g.items.findIndex(r=>r.type==='Git'&&r.id===entry.id&&r.automatic);
+        if(n>=0){g.items.splice(n,1);delete g.analysis}
+      }
+      put(entry);go(8)
+    },indexSessions,relink,syncRepo,needsSession,syncSession,statusCards,settings,linkRecord,preview,
+    assign(i,j,sha){const r=items()[i];r.autoRef=false;r.repoRef=repos.data[j];r.linkedCommit=repos.sha(sha);r.commit='';closeBox();render()}, daily,scan,notesView,noteList,addFile,attachSession,attachNote,
     connected:()=>connected, groupName:()=>groups[group].name,
     pick(k){if(!window.reader)return toast('ZIP을 푼 뒤 run.bat으로 실행해.');if(k===3&&!connected&&!window.teamView)return go(7);go(2);filter=k;render()},
     newGroup(index=0){modal('새 세부 업무','<form onsubmit="event.preventDefault();mix.create(this.elements.topic.value,this.elements.area.value)"><select name="area">'+areas.map((a,i)=>'<option '+(i===index?'selected':'')+'>'+esc(a)+'</option>').join('')+'</select><input name="topic" required maxlength="90" placeholder="세부 업무 이름"><button class="primary">만들기</button></form>')},
     create(name,area){const j=target(area,name);if(j){closeBox();this.open(j)}},
     choose(i){localDesk.reset();group=i;render()},
-    remove(i){delete groups[group].analysis;localDesk.reset();items().splice(i,1);render()},
+    remove(i){delete groups[group].analysis;localDesk.reset();const [removed]=items().splice(i,1);
+      if(['OpenCode','Git','ChatGPT'].includes(removed.type)){
+        groups[0].excluded=[...new Set([...(groups[0].excluded||[]),stampId(removed)])]
+      }
+      render()},
     original(i){const r=items()[i];modal('연결한 원문','<b>'+esc(r.title)+'</b><pre class="'+(['OpenCode','Obsidian'].includes(r.type)?'prose':'')+'">'+esc(r.text)+'</pre>')}
   };
 })();

@@ -247,13 +247,43 @@ try {
 """
 
 
-def windows_download():
+def repo_url(repo,branch):
+    if (not re.fullmatch(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9_.-]{1,100}", repo)
+            or repo.split("/")[1] in (".","..")
+            or not re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*",branch)
+            or len(branch)>200 or any(s in (".","..") for s in branch.split("/"))):
+        raise ValueError("repo")
+    return "https://codeload.github.com/"+repo+"/zip/refs/heads/"+branch
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args):
+        raise ValueError("redirect")
+
+
+def repo_download(repo,branch,proxy):
+    url=repo_url(repo,branch)
+    if proxy:
+        return windows_download(url)
+    with urllib.request.build_opener(NoRedirect()).open(url,timeout=12) as response:
+        raw=response.read(MAX+1)
+    if len(raw)>MAX:
+        raise ValueError("ZIP too large")
+    return raw
+
+
+def windows_download(archive=None):
     import subprocess
     if os.name!="nt":
         raise ValueError("windows proxy")
     exe=Path(os.environ["SystemRoot"])/"System32"/"WindowsPowerShell"/"v1.0"/"powershell.exe"
+    script=WINDOWS_DOWNLOAD
+    if archive:
+        # Only validated codeload URLs, never interpolate user input into PowerShell.
+        script=script.replace("[Uri]'"+URL+"'", "[Uri]$env:HUB_ARCHIVE_URL").replace("$step -ne 0","$true")
     try:
-        result=subprocess.run([str(exe),"-NoProfile","-NonInteractive","-Command",WINDOWS_DOWNLOAD],
+        result=subprocess.run([str(exe),"-NoProfile","-NonInteractive","-Command",script],
+                              env={**os.environ,"HUB_ARCHIVE_URL":archive or ""},
                               stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
                               timeout=40,creationflags=subprocess.CREATE_NO_WINDOW)
     except subprocess.TimeoutExpired:

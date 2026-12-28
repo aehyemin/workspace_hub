@@ -1,7 +1,7 @@
 // Loaded only by the local Python server.
 window.reader = (() => {
   const key = 'LOCAL_KEY';
-  let desktop = false;
+  let desktop = typeof mix!=='undefined'&&!!mix.syncSession;
   let sessions = null, current = null, messages = [], busy = false, error = '';
   let query = '', titleFilter = '', pos = 0, loaded = '';
   const limit = 30;
@@ -93,7 +93,7 @@ window.reader = (() => {
     if (!view) return;
     view.innerHTML = '<div class="flex">'+(current?'<button class="outline" onclick="reader.back()">목록</button>':'')+
       '<strong class="grow">'+(current?esc(current.title):'OpenCode 세션')+'</strong><button class="outline" onclick="reader.reload()" '+(busy?'disabled':'')+'>다시 읽기</button></div>';
-    if (!current) view.innerHTML+='<div class="flex"><button class="outline" onclick="reader.switchSource()" '+(busy?'disabled':'')+'>'+(desktop?'작업 폴더로 돌아가기':'모든 로컬 대화방 보기')+'</button><small>'+(desktop?'이 PC의 OpenCode DB · 보관함과 하위 세션 제외':'작업 폴더 · CLI')+(!busy&&!error&&sessions?' · '+sessions.length+'개':'')+'</small></div>';
+    if (!current) view.innerHTML+='<div class="flex"><button class="outline" onclick="reader.switchSource()" '+(busy?'disabled':'')+'>'+(desktop?'작업 폴더로 돌아가기':'모든 로컬 대화방 보기')+'</button><small>'+(desktop?'모든 로컬 대화방 · 보관함과 하위 세션 제외':'작업 폴더 · CLI')+(!busy&&!error&&sessions?' · '+sessions.length+'개':'')+'</small></div>';
     if (busy) {view.innerHTML+='<p>불러오는 중…</p>';return}
     if (error) {view.innerHTML+='<p role="alert">'+esc(error)+'</p>';return}
     view.innerHTML += '<p class="lead">'+(current?'사용자와 모델의 대화만 표시 · 한 페이지에 30개':'세션을 열면 대화 전체에서 질문과 답변을 검색할 수 있어.')+'</p>'+
@@ -120,7 +120,7 @@ window.reader = (() => {
     if(page===7||e.target?.matches?.('textarea'))formDirty=true
   });
   function blocked(r){
-    return r.sharing||r.modified?.length||busy||formDirty||$('dialog').open||mix.unsaved()||localDesk.pending()
+    return syncing||r.sharing||r.modified?.length||busy||formDirty||$('dialog').open||mix.unsaved()||localDesk.pending()
   }
   async function checkUpdate(manual=false,background=false){
     if(window.teamView||checking||$('dialog').open)return;
@@ -180,13 +180,13 @@ window.reader = (() => {
       '<small>'+esc(c.keyWarning||'키를 바꾸려면 새 키를 입력해. 저장한 키는 화면에 다시 표시하지 않아.')+'</small>'+
       '<label><input style="width:auto" type="checkbox" name="clear"> 현재 주소의 저장된 키 삭제</label>'+
       input('사내 CA 인증서 경로 · 선택','ca')+
-      '<h2>Workspace Hub 자동 업데이트</h2><label><input type="checkbox" style="width:auto" name="windowsProxy" '+(c.windowsProxy?'checked':'')+'> Windows 프록시 인증 사용 (407)</label><p class="sub">회사에서 관리하는 Windows 프록시에서만 켜줘. 허브 업데이트에 현재 로그인 계정을 사용해. 별도의 비밀번호 입력은 없어. 아래에서 설정을 저장한 뒤 연결을 확인해.</p>'+
+      '<h2>Workspace Hub 자동 업데이트</h2><label><input type="checkbox" style="width:auto" name="windowsProxy" '+(c.windowsProxy?'checked':'')+'> Windows 프록시 인증 사용 (407)</label><p class="sub">회사에서 관리하는 Windows 프록시에서만 켜줘. 허브 업데이트와 공개 저장소 자동 조회에 현재 로그인 계정을 사용해. 별도의 비밀번호 입력은 없어. 아래에서 설정을 저장한 뒤 연결을 확인해.</p>'+
       '<label><input type="checkbox" style="width:auto" name="autoUpdate" '+(c.autoUpdate?'checked':'')+'> GitHub에서 새 버전 다운로드 후 자동 재시작</label><p class="sub">호스트 탭에서 시작할 때, 10분마다, 전체 새로고침 때 공개 저장소 aehyemin/workspace_hub의 main ZIP을 확인해. 팀 공유 중이거나 저장하지 않은 작업이 있으면 적용을 보류해.</p>'+
       '<p class="sub">적용하면 화면을 다시 열어. 업무 변경은 먼저 저장해. 폴더 변경 시 기존 파일을 이동하지 않아.</p><button class="primary">설정 저장 후 다시 열기</button> <button type="button" class="outline" onclick="reader.test()">저장된 모델 연결 확인</button><p id="testStatus"></p></form>'+
       '<section class="panel"><h2>Workspace Hub 업데이트</h2><p>직접 다운로드가 막혀 있으면 workspace_hub-main.zip을 아래 폴더에 넣고 전체 새로고침을 눌러.</p><pre>'+esc(c.workspace+'/Updates')+'</pre><p id="updateStatus" role="status">'+esc(lastCheck)+'</p><button class="outline" onclick="reader.checkUpdate(true)">GitHub 연결 및 업데이트 확인</button></section>'+
       '<section class="panel"><h2>팀 접속</h2><p>공유를 켜면 로그인한 팀원 모두가 저장한 대화·메모 사본과 모든 업무를 보고 편집할 수 있어. 연결하지 않은 원본은 공유하지 않아.</p>'+
       (c.team?'<p>'+esc(c.team)+'</p><button class="outline" onclick="reader.team(null)">공유 중지</button>':
-      '<form onsubmit="event.preventDefault();reader.team(this)">'+input('이 노트북의 고정 IPv4','ip','노트북에 할당된 주소')+input('허용할 팀원 PC의 IPv4','peers','여러 주소는 쉼표로 구분')+'<small>사설 대역 밖에서는 팀원 IP가 필수야. 사설 대역에서도 입력하면 지정한 주소만 접속할 수 있어.</small>'+input('포트','port','','8443','number')+
+      '<form onsubmit="event.preventDefault();reader.team(this)">'+input('이 노트북의 고정 IPv4','ip','노트북에 할당된 주소')+'<p class="sub">기본 허용 범위는 이 IP와 같은 /24 대역이야. 예를 들어 10.1.2.3이면 10.1.2.0/24가 허용돼.</p><details><summary>사내 대역 직접 설정 · 선택</summary>'+input('허용 대역 전체 · 쉼표로 구분','peers','10.1.2.0/24, 10.2.3.0/24')+'<small>입력한 대역으로 기본 범위를 교체해. 사내에서 확인된 대역만 입력해.</small></details>'+input('포트','port','','8443','number')+
       '<button type="button" class="outline" onclick="reader.probe(this.form)">3분 연결 테스트</button><p class="sub">인증서 없이 접속만 시험해. 업무 자료와 로그인 화면은 열리지 않아.</p><div id="probeResult" role="status"></div>'+
       input('이 IP가 포함된 인증서 경로 · PEM','cert')+input('서버 개인 키 경로 · PEM','key')+'<button class="primary">팀 공유 시작</button></form>')+'</section>'
   }
@@ -201,14 +201,14 @@ window.reader = (() => {
       if(!form){await input('/probe','{"stop":true}');box.textContent='연결 테스트 종료';return}
       const {ip,port,peers}=Object.fromEntries(new FormData(form));
       const r=await input('/probe',JSON.stringify({ip,port,peers}));
-      box.innerHTML='<p>팀원 PC에서 아래 주소를 3분 안에 열어. 연결 성공 문구가 뜨면 테스트 종료를 눌러.</p><pre>'+esc(r.url)+'</pre><button type="button" class="outline" onclick="reader.probe(null)">테스트 종료</button>';
+      box.innerHTML='<p>허용 대역 · '+esc(r.scope)+'</p><p>팀원 PC에서 아래 주소를 3분 안에 열어. 연결 성공 문구가 뜨면 테스트 종료를 눌러.</p><pre>'+esc(r.url)+'</pre><button type="button" class="outline" onclick="reader.probe(null)">테스트 종료</button>';
     }catch(e){box.textContent=e.message}
   }
   async function team(form){
     try{
       const r=await input('/team',JSON.stringify(form?Object.fromEntries(new FormData(form)):{stop:true}));
       config.team=r.team||'';render();
-      if(r.team)modal('팀 접속 정보','<p>주소 · '+esc(r.team)+'</p><p>사용자 이름 · team</p><p>임시 비밀번호 · <code>'+esc(r.password)+'</code></p><small>승인된 팀원에게만 전달해. 닫으면 비밀번호를 다시 볼 수 없어. 공유를 껐다 켜면 변경돼.</small>');
+      if(r.team)modal('팀 접속 정보','<p>주소 · '+esc(r.team)+'</p><p>허용 대역 · '+esc(r.scope)+'</p><p>사용자 이름 · team</p><p>임시 비밀번호 · <code>'+esc(r.password)+'</code></p><small>승인된 팀원에게만 전달해. 닫으면 비밀번호를 다시 볼 수 없어. 공유를 껐다 켜면 변경돼.</small>');
       else toast('팀 공유를 중지했어.')
     }catch(e){toast(e.message)}
   }
@@ -218,8 +218,60 @@ window.reader = (() => {
     try{await input('/analyze',JSON.stringify({kind:'test',content:'Reply OK'}));label.textContent='모델 응답 확인 완료'}
     catch(e){label.textContent=e.message}
   }
+  let syncing=false,summary='자동 연결 준비 중',initial=true;
+  function syncStatus(text){
+    summary=text;
+    const node=$('#syncStatus');if(node)node.textContent=text;
+  }
+  async function sync(full=false,manual=false){
+    if(window.teamView||syncing||!mix.needsSession)return;
+    syncing=true;
+    let total=0,changed=0,failed=0,problem='',git=0;
+    try{
+      syncStatus('대화방과 저장소 확인 중…');
+      for(const r of repos.data)mix.syncRepo(r);
+      try{
+        const all=await input('/desktop-sessions','');
+        total=all.length;mix.indexSessions(all);
+        if(desktop&&!busy&&!current){
+          sessions=all.slice().sort((a,b)=>epoch(b.updated)-epoch(a.updated));
+          error='';loaded=new Date().toLocaleTimeString('ko-KR');
+        }
+        for(const s of all){
+          if(!mix.needsSession(s))continue;
+          try{
+            const rows=await input('/desktop-conversation',s.id);
+            if(!rows.length){failed++;continue}
+            mix.syncSession(s,rows);changed++;
+            if(desktop&&!busy&&current?.id===s.id){
+              current=s;messages=rows;
+              if(!query)pos=Math.max(0,Math.ceil(rows.length/limit)-1);
+            }
+          }catch{failed++}
+          if((changed+failed)%5===0)syncStatus('OpenCode '+total+'개 중 '+(changed+failed)+'개 처리 중…');
+        }
+      }catch(e){problem=e.message;if(desktop&&!current)error=e.message}
+      if(full){
+        try{git=await repos.poll(initial);initial=false}catch(e){problem+=(problem?' · ':'')+e.message}
+      }
+      const parts=['OpenCode '+total+'개 확인 · '+changed+'개 갱신','저장소 '+repos.data.length+'개'+(full?' · '+git+'개 갱신':'')];
+      if(failed)parts.push('빈 대화 또는 읽기 실패 '+failed+'개');
+      if(repos.errors.size)parts.push('GitHub 조회 실패 '+repos.errors.size+'개 · 설정에서 확인');
+      if(problem)parts.push(problem);
+      syncStatus(parts.join(' / ')+' · '+new Date().toLocaleTimeString('ko-KR'));
+      const editing=document.activeElement?.matches?.('input,textarea,select,[contenteditable]')||$('dialog').open;
+      if(!editing&&!(page===7&&formDirty)&&(manual||changed||git||full&&[3,7,8].includes(page)))render();
+      if(manual)toast(summary)
+    }catch(e){syncStatus('자동 연결 확인 필요 · '+e.message)}
+    finally{syncing=false}
+  }
   async function setup(){
     if(window.teamView){go(8);return}
+    if(mix.needsSession&&typeof setInterval==='function'){
+      sync(true);
+      let tick=0;
+      setInterval(()=>sync(++tick%5===0),120000);
+    }
     try{config=await input('/settings','');if(active()&&!current&&!busy&&!error&&sessions?.length===0)draw();if(config.vault)await mix.scan(config.vault);if(page===7)render();
       if(config.autoUpdate){checkUpdate(false,true);setInterval(()=>checkUpdate(false,true),600000)}}catch(e){toast(e.message)}
   }
@@ -236,20 +288,22 @@ window.reader = (() => {
 
 
     if (!active()) return;
-    $('article').innerHTML = '<h1>활동 기록</h1><p class="lead">이 PC의 OpenCode 세션을 최근 수정 순으로 표시해. 대화를 열어 통합 맥락에 연결할 수 있어.</p>'+
+    $('article').innerHTML = '<h1>활동 기록</h1><p class="lead">이 PC의 OpenCode 세션을 최근 수정 순으로 표시해. 로컬 대화방은 자동으로 업무에 연결돼. 분류가 어려운 대화는 미분류에서 확인해.</p>'+
       tabs(['전체 예시','OpenCode','ChatGPT','Obsidian'])+'<div id="oc"></div>';
     if (loaded) $('article .lead').textContent += ' 마지막 조회 '+loaded;
     if (sessions===null && !busy && !error) load();
     else show();
   }
   return {
-    input,setup,checkUpdate,install,panel,configure,team,probe,test,connect(){if(current&&!error&&!busy)mix.attachSession(current,messages)},
+    input,setup,sync,syncStatus:()=>summary,isSyncing:()=>syncing,checkUpdate,install,panel,configure,team,probe,test,connect(){if(current&&!error&&!busy)mix.attachSession(current,messages)},
     refresh(){
       if(window.teamView)return mix.reload();
       checkUpdate();
       if(mix.connected())mix.scan();
       if(busy) return toast('세션을 읽고 있어.');
-      load().then(()=>toast(error || 'OpenCode 세션 목록 갱신 완료'));
+      if(syncing)return toast('자동 연결이 진행 중이야. 통합 맥락에서 진행 상황을 확인해.');
+      if(desktop){current=null;titleFilter='';return sync(true,true)}
+      load().then(()=>sync(true,true));
     },
     switchSource(){
       if(busy || window.teamView)return;

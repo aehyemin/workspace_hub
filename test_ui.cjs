@@ -141,3 +141,43 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert(!get('article').innerHTML.includes('C:/work'));
  console.log('OpenCode session checks OK');
 })();
+
+// Real host flow with a simulated local DB and a public repository.
+(async()=>{
+ const nodes={},get=s=>nodes[s]??={innerHTML:'',style:{},addEventListener(){},classList:{remove(){}},scrollIntoView(){}};
+ let saved,reads=0,version=1;
+ const sessions=Array.from({length:47},(_,i)=>({title:i?'모호한 요청':'페이징',id:'ses_'+i,directory:i?'/x':'/paging',updated:1}));
+ const ui={document:{querySelector:get,addEventListener(){}},scrollTo(){},setTimeout(){},clearTimeout(){},fetch:async(url,opts)=>({ok:true,json:async()=>{
+   if(url==='/state'){if(opts.body)saved=JSON.parse(opts.body).data;return {revision:'rev',data:saved}}
+   if(url==='/desktop-sessions')return sessions;
+   if(url==='/desktop-conversation'){reads++;return [{role:'user',text:'질문'},{role:'assistant',text:'답변'+version}]}
+   if(url==='/public-repos')return opts.body?{files:{'paging.py':'hash'+version},commit:String(version).repeat(40)}:['owner/paging@main'];
+   throw Error('unexpected '+url);
+ }})};
+ ui.window=ui;vm.createContext(ui);
+ const ev=s=>vm.runInContext(s,ui);
+ ev(fs.readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0]);
+ ev(fs.readFileSync('reader.js','utf8').split('if(!window.teamView)go(2);')[0]);
+ const m=ev('mix'),r=ev('repos');
+ await m.restore();
+ r.data.push({repo:'owner/paging',branch:'main',area:'DataStage',who:'팀 저장소',changes:[]});
+ await ui.reader.sync(true);await m.saveLocal();
+ assert.equal(reads,47);
+ const flat=()=>saved.groups.flatMap(g=>g.items);
+ assert.equal(flat().length,48);
+ assert.equal(saved.groups[0].items.length,46);
+ assert.equal(saved.groups.find(g=>g.name==='DataStage / 페이징').items.length,2);
+ await ui.reader.sync(true);
+ assert.equal(reads,47);
+ sessions[0].updated=2;version=2;
+ sessions.push({title:'공통코드 판별',id:'ses_new',updated:2});
+ await ui.reader.sync(true);await m.saveLocal();
+ assert.equal(reads,49);assert.equal(flat().length,49);
+ assert.equal(flat().find(r=>r.id==='ses_0').rows[1].text,'답변2');
+ assert(flat().find(r=>r.type==='Git').text.includes('수정 · paging.py'));
+ assert.equal(flat().find(r=>r.id==='ses_0').refIndex,0);
+ m.open(0);m.remove(0);await ui.reader.sync(true);await m.saveLocal();
+ assert.equal(flat().length,48);
+ assert.equal(reads,49);
+ console.log('Context sync OK');
+})();

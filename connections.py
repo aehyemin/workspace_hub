@@ -140,16 +140,19 @@ def endpoint(values):
                     addr.is_link_local or addr.is_unspecified or int(addr) < 2**24)
     if not usable(ip):
         raise TeamError("사용할 수 있는 노트북의 IPv4 주소를 입력해.")
+    # An empty list is never a wildcard. Default to the host's /24.
     try:
-        peers = {ipaddress.IPv4Address(v) for v in values.get("peers","").replace(","," ").split()}
-        if len(peers)>64 or any(not usable(p) or p==ip for p in peers):
+        raw = values.get("peers","").replace(","," ").split()
+        if not raw:
+            raw = [str(ipaddress.ip_network(f"{ip}/24",strict=False))]
+        peers = frozenset(ipaddress.IPv4Network(v) for v in raw)
+        if len(peers)>64 or any(n.prefixlen<8 or not usable(n.network_address)
+                                or not usable(n.broadcast_address) or
+                                (n.prefixlen==32 and n.network_address==ip) for n in peers):
             raise ValueError()
     except (ValueError, AttributeError):
-        raise TeamError("팀원 PC의 IPv4만 쉼표로 구분해 입력해. 내 IP나 대역은 입력할 수 없어.") from None
-    private = any(ip in ipaddress.ip_network(n) for n in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"))
-    if not peers and not private:
-        raise TeamError("이 주소에서는 허용할 팀원 PC의 IPv4를 입력해야 해.")
-    return (str(ip),port), frozenset(map(str,peers))
+        raise TeamError("사내 IPv4 대역을 확인해. 예를 들어 10.20.0.0/16처럼 입력해.") from None
+    return (str(ip),port), peers
 
 
 class Shared(ThreadingHTTPServer):
@@ -157,7 +160,7 @@ class Shared(ThreadingHTTPServer):
     allow_reuse_address = False
 
     def verify_request(self, request, client_address):
-        return not self.peers or client_address[0] in self.peers
+        return any(ipaddress.IPv4Address(client_address[0]) in n for n in self.peers)
 
     def get_request(self):
         sock,addr = super().get_request()
@@ -207,8 +210,6 @@ def probe(server, values):
     if server.team:
         raise TeamError("팀 공유 중에는 연결 시험을 시작할 수 없어.")
     addr, peers = endpoint(values)
-    if not peers:
-        raise TeamError("연결을 시험할 팀원 PC의 IPv4를 입력해.")
     stop_probe(server)
     try:
         p=Probe(addr,ProbeHandler)
@@ -222,7 +223,7 @@ def probe(server, values):
     server.probe=p
     threading.Thread(target=p.serve_forever,args=(0.1,),daemon=True).start()
     p.timer.start()
-    return dict(url="http://"+p.host+p.route)
+    return dict(url="http://"+p.host+p.route,scope=", ".join(sorted(map(str, peers))))
 
 
 def team(server, values, handler):
@@ -256,7 +257,7 @@ def team(server, values, handler):
     t.workspace=server.workspace
     server.team=t
     threading.Thread(target=t.serve_forever,daemon=True).start()
-    return dict(team=t.origin,password=t.password)
+    return dict(team=t.origin,password=t.password,scope=", ".join(sorted(map(str, peers))))
 
 
 def authorized(handler):

@@ -31,13 +31,38 @@ class Sharing(TestCase):
         return json.dumps(dict(data=data,revision=local_hub.state(self.state)["revision"],
                                plans={"1":[dict(path="x.py",status="분기 확인",current=None)]})).encode()
 
+    def test_public_snapshots(self):
+        import io
+        import zipfile
+        import updater
+        data=io.BytesIO()
+        with zipfile.ZipFile(data,"w") as archive:
+            archive.writestr("demo-main/paging.py","example")
+            archive.writestr("demo-main/.agent/review.json",'{"title":"paging","request":"sample"}')
+        snap=hub.repo_snapshot(data.getvalue())
+        self.assertIn("paging.py",snap["files"])
+        self.assertEqual(snap["reviews"][0]["title"],"paging")
+        self.assertEqual(hub.public_repos(self.server),[])
+        self.assertEqual(hub.public_repos(self.server,"user/demo@main",True),["user/demo@main"])
+        self.assertEqual(hub.public_repos(self.server,"user/demo@main",False),[])
+        for repo,branch in [("bad/../x","ok"),("valid/name","../main"),("good/demo","a?b"),("good/demo","a#b")]:
+            with self.assertRaises(ValueError):
+                updater.repo_url(repo,branch)
+        with mock.patch("updater.windows_download",return_value=data.getvalue()) as win:
+            updater.repo_download("user/demo","work/test",True)
+            win.assert_called_once_with("https://codeload.github.com/user/demo/zip/refs/heads/work/test")
+
     def test_ip_limits(self):
         values=dict(ip="100.64.1.5",port="8443")
-        for peers in ("", "0.0.0.0", "10.1.2.0/24", "100.64.1.5", "127.0.0.1"):
+        for peers in ("0.0.0.0/0", "0.0.0.0", "10.1.2.3/24", "100.64.1.5", "127.0.0.1"):
             with self.assertRaises(connections.TeamError):
                 connections.endpoint(dict(values,peers=peers))
         addr,peers=connections.endpoint(dict(values,peers="10.1.2.3, 10.1.2.4"))
-        self.assertEqual(peers,{"10.1.2.3","10.1.2.4"})
+        self.assertEqual(set(map(str,peers)),{"10.1.2.3/32","10.1.2.4/32"})
+        _,nets=connections.endpoint(values)
+        self.assertEqual(list(map(str,nets)),["100.64.1.0/24"])
+        self.assertTrue(connections.Shared.verify_request(mock.Mock(peers=nets),None,("100.64.1.99",1)))
+        self.assertFalse(connections.Shared.verify_request(mock.Mock(peers=nets),None,("100.64.2.99",1)))
         with self.assertRaises(connections.TeamError):
             connections.endpoint(dict(values,ip="0.0.0.0",peers="10.1.2.3"))
 
@@ -50,7 +75,7 @@ class Sharing(TestCase):
         self.assertTrue(url.endswith(p.route))
         self.assertFalse(p.verify_request(None,("10.0.0.3",5000)))
         self.assertTrue(p.verify_request(None,("10.0.0.2",5000)))
-        p.peers={"127.0.0.1"}
+        p.peers={connections.ipaddress.IPv4Network("127.0.0.1/32")}
         def get(path):
             client=http.client.HTTPConnection("127.0.0.1",p.server_port,timeout=2)
             client.request("GET",path,headers={"Host":p.host})
@@ -107,7 +132,7 @@ class Sharing(TestCase):
         t=self.server.team
         self.assertFalse(t.verify_request(None,("10.0.0.3",1234)))
         self.assertTrue(t.verify_request(None,("10.0.0.2",1234)))
-        t.peers={"127.0.0.1"}
+        t.peers={connections.ipaddress.IPv4Network("127.0.0.1/32")}
         def call(url,auth=True,body=b""):
             conn=http.client.HTTPSConnection("127.0.0.1",t.server_port,timeout=4,context=ssl.create_default_context(cafile=str(cert)))
             headers={"Host":t.host,"Origin":t.origin,"X-Hub-Key":t.key}
@@ -121,7 +146,7 @@ class Sharing(TestCase):
         self.assertEqual(call("/",False)[0],401)
         self.assertIn(b"window.teamView=true",call("/reader.js")[1])
         self.assertEqual(call("/")[0],200)
-        for url in ["/update","/check-github","/settings","/team","/notes","/probe","/desktop-sessions","/desktop-conversation","/flow","/conversation","/sessions","/analyze"]:
+        for url in ["/update","/check-github","/settings","/team","/notes","/probe","/public-repos","/desktop-sessions","/desktop-conversation","/flow","/conversation","/sessions","/analyze"]:
             self.assertEqual(call(url)[0],403)
         local_hub.state(self.state,self.payload())
         self.group["memo"]="second"

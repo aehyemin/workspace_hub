@@ -238,6 +238,36 @@ def conversation(folder, sid):
     return transcript(data)
 
 
+def public_repos(server, key=None, enabled=False):
+    """Keep opt-ins outside the team-editable workspace state."""
+    path=server.workspace/".hub-public-repos.json"
+    current=[]
+    if path.exists():
+        if not notes.local_file(path) or path.stat().st_size>32768:
+            raise ReaderError("자동 조회 설정 파일을 확인해.")
+        current=json.loads(path.read_text("utf8"))
+        if not isinstance(current,list):
+            raise ReaderError("자동 조회 설정 형식을 확인해.")
+    if key is not None:
+        current=[v for v in current if v!=key]
+        if enabled:
+            current.append(key)
+        payload=json.dumps(current).encode()
+        if len(payload)>32768:
+            raise ReaderError("자동 조회 등록 한도를 초과했어.")
+        updater.replace(path,payload)
+    return current
+
+
+def repo_snapshot(raw):
+    snap=notes.snapshot(raw)
+    try:
+        snap["reviews"]=notes.review_zip(raw)
+    except (ValueError,TypeError,RecursionError,AttributeError):
+        snap["reviews"]=[]
+    return snap
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -357,9 +387,33 @@ class Handler(BaseHTTPRequestHandler):
                 except (OSError, ValueError, RuntimeError):
                     raise ReaderError("보관함 경로와 읽기 권한을 확인해.") from None
                 self.server.vault = target
+            elif self.path == "/public-repos":
+                if not length:
+                    rows=public_repos(self.server)
+                else:
+                    req=json.loads(self.rfile.read(length))
+                    name,branch=req.get("repo",""),req.get("branch","")
+                    try:
+                        updater.repo_url(name,branch)
+                    except ValueError:
+                        raise ReaderError("GitHub 저장소명과 브랜치를 확인해.") from None
+                    key=name+"@"+branch
+                    if "enabled" in req:
+                        rows=public_repos(self.server,key,req["enabled"] is True)
+                    elif key in public_repos(self.server):
+                        try:
+                            raw=updater.repo_download(name,branch,self.server.windows_proxy)
+                        except Exception as exc:
+                            raise ReaderError(updater.diagnostic(exc,"download")+" · ZIP 선택으로도 갱신할 수 있어.") from None
+                        try:
+                            rows=repo_snapshot(raw)
+                        except ValueError:
+                            raise ReaderError("저장소 ZIP을 확인해. 기존 기록은 유지했어.") from None
+                    else:
+                        raise ReaderError("호스트에서 자동 조회를 먼저 켜 줘.")
             elif self.path == "/snapshot":
                 try:
-                    rows = notes.snapshot(self.rfile.read(length))
+                    rows = repo_snapshot(self.rfile.read(length))
                 except ValueError:
                     raise ReaderError("ZIP 형식과 크기를 확인해. 압축 해제 기준 최대 256MB, 2만 파일까지 지원해.") from None
             elif self.path == "/gpt-zip":
