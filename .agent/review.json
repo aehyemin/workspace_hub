@@ -1,32 +1,33 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-007",
+  "task_id": "HUB-008",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "582ee50ee7dd157f42915c637a63d0eef4604c1c",
-  "code_modified_at": "2026-12-28T08:10:08Z",
-  "title": "업데이트 연결 진단",
-  "request": "다운로드와 배포 검증 오류를 구분",
+  "source_commit": "2664ade72487ae48b8220452323db8839739f5bd",
+  "code_modified_at": "2026-12-28T08:12:35Z",
+  "title": "Windows 프록시 통합 인증",
+  "request": "허브 업데이트의 HTTP 407 처리",
   "completed": [
-    "연결 실패 유형별 상태 표시",
-    "반입 ZIP 검사 결과 별도 표시"
+    "호스트 설정에서 Windows 프록시 인증 선택",
+    "인증 실패와 프록시 미지정 구분"
   ],
   "decisions": [
-    "내부 경로나 응답 본문 대신 오류 코드만 표시"
+    "프록시 전용 인증, 자동 직접 연결 대체 없음"
   ],
   "verified": [
-    "Python 테스트 19개",
+    "Python 테스트 21개",
     "Node 화면 테스트"
   ],
   "pending": [
-    "회사 PC 연결 오류 코드 확인"
+    "사내 Windows 통합 인증 실환경 확인"
   ],
   "validation": [
-    "설정에서 GitHub 연결 및 업데이트 확인 실행"
+    "설정 저장 후 GitHub 연결 및 업데이트 확인 실행"
   ],
   "sha256": {
-    "index.md": "f7b330544b199a7773bc167948b57cf788a5bbc8a73ee85c647d847947771f9f",
-    "reader.js": "648cfac26297376ef6b484c13ab700b7e109a44419de5d51ac57be906e873b93",
-    "updater.py": "cbb0236055e41f0b0d60aa56f39bea681342c4ae9e7a882b57c6d4c9d69f17d1",
-    "test_update.py": "b592711f81843650d6d9b80c3e980831d37838bf33f6e1b8dc8862c9764eb51f"
+    "index.md": "be20bf3074f46b93acb100bb11785f228888f0c2c803d1d167e04086041f4c4a",
+    "reader.js": "13a5291beb69f918d4b313e44d617fea07d09499cfda2aab195f3ac686b4c1c2",
+    "updater.py": "650ccfd19cbf949a5be8fbfc3f5e6ff9590945f67c7e1e3fa1fdda907a1034ab",
+    "connections.py": "550bcc4f8276cd6d263f3ff1a0949b195d83997c8d338a2a91ff864d34514b0a",
+    "test_update.py": "87dadcdd92156cb9ed50386bfd37ab0550b39703a2222a13c386b39c5c2151a5"
   }
 }
