@@ -17,6 +17,36 @@ class ReaderTests(unittest.TestCase):
         ]})
         self.assertEqual([r["text"] for r in rows], ["질문","답변","다음","끝"])
 
+    def test_desktop(self):
+        import tempfile
+        import sqlite3
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/"opencode.db"
+            with patch("hub.desktop_path", return_value=path):
+                with self.assertRaises(hub.ReaderError):
+                    hub.desktop_sessions()
+                self.assertFalse(path.exists())
+                db=sqlite3.connect(path)
+                db.executescript("""
+                    CREATE TABLE session(id,title,directory,time_updated,parent_id,time_archived);
+                    CREATE TABLE message(id,session_id,time_created,data);
+                    CREATE TABLE part(id,session_id,message_id,time_created,data);
+                    INSERT INTO session VALUES ('ses_a','하나','/a',1,NULL,NULL),
+                      ('ses_b','둘','/b',2,NULL,NULL),('ses_c','하위','/a',3,'ses_a',NULL),
+                      ('ses_d','보관','/b',4,NULL,123);
+                    INSERT INTO message VALUES ('m','ses_a',1,'{"role":"user"}'),('n','ses_a',2,'{"role":"assistant"}');
+                    INSERT INTO part VALUES ('p','ses_a','m',1,'{"type":"text","text":"질문"}'),
+                      ('q','ses_a','n',2,'{"type":"reasoning","text":"hidden"}'),
+                      ('r','ses_a','n',3,'{"type":"text","text":"답변"}');
+                """)
+                db.close()
+                before=path.read_bytes()
+                self.assertEqual([r["directory"] for r in hub.desktop_sessions()],["/b","/a"])
+                self.assertEqual([m["text"] for m in hub.desktop_sessions("ses_a")],["질문","답변"])
+                with self.assertRaises(hub.ReaderError):
+                    hub.desktop_sessions("ses_c")
+                self.assertEqual(before,path.read_bytes())
+
     def test_legacy(self):
         with patch("hub.cli",side_effect=[hub.ReaderError(),{"messages":[]}]) as cli:
             self.assertEqual(hub.conversation(".", "ses_test"), [])

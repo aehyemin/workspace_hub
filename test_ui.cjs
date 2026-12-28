@@ -132,6 +132,10 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert(get('#matches').innerHTML.includes('검색 초기화'));
  ui.reader.clearSearch();
  assert(get('#matches').innerHTML.includes('second'));
+ rows=[{id:'ses_b',title:'room',directory:'C:/test<dir>'}];
+ await ui.reader.switchSource();
+ assert(get('#matches').innerHTML.includes('C:/test&lt;dir&gt;'));
+ assert(get('#oc').innerHTML.includes('작업 폴더로 돌아가기'));
  ui.teamView=true;ui.reader.mount();
  assert(get('article').innerHTML.includes('저장한 대화'));
  assert(!get('article').innerHTML.includes('C:/work'));

@@ -1,6 +1,6 @@
 # Workspace Hub
 
-Windows에서 ZIP 전체를 풀고 Python 3.9 이상으로 `run.bat`을 실행해. 연결 주소는 터미널의 127.0.0.1이고 종료는 Ctrl+C야. index.html만 열면 미리보기로 동작해. OpenCode 조회에는 로컬 CLI가 필요해. 작업 폴더와 보관 위치는 아래처럼 바꿀 수 있어.
+Windows에서 ZIP 전체를 풀고 Python 3.9 이상으로 `run.bat`을 실행해. 연결 주소는 터미널의 127.0.0.1이고 종료는 Ctrl+C야. index.html만 열면 미리보기로 동작해. 작업 폴더 조회에는 OpenCode CLI가 필요해. 작업 폴더와 보관 위치는 아래처럼 바꿀 수 있어.
 
 ```powershell
 python "C:\Tools\workspace_hub\hub.py" --project . --workspace "$HOME\WorkspaceHub-Local"
@@ -46,6 +46,12 @@ python "C:\Tools\workspace_hub\hub.py" --project . --workspace "$HOME\WorkspaceH
 - 팀 공유 시작을 누르면 HTTPS 주소와 사용자 이름 team, 임시 공용 비밀번호가 한 번 표시돼. 팀원은 같은 주소에서 로그인해. 공용 계정이므로 개인별 권한이나 작성자 추적은 없어. 호스트에서 중지하거나 앱을 종료하면 공유가 끝나고 다음 시작 때 비밀번호가 바뀌어. 이미 읽은 사본은 회수할 수 없어.
 - 팀원은 같은 화면에서 연결된 원문을 보고 공동 작업 메모, 할 일, 자료 연결과 분류를 바꿀 수 있어. 원본 문서 자체의 공동 편집은 지원하지 않아. 원본 폴더 검색, OpenCode 세션 조회, 사내 모델 호출, 서버 설정은 호스트 전용이야.
 - ‘업무 저장’은 화면 전체를 저장해. 20초마다 새 저장본을 확인하고 사이드바 아래에서 다시 열 수 있어. 동시에 편집하면 먼저 저장한 쪽을 보존해. 충돌하면 작성한 내용을 따로 복사한 뒤 최신 저장본을 열어 다시 반영해. 직전 상태는 .hub-previous.json에 평문으로 한 번 백업해.
+
+## OpenCode 대화방 목록
+
+호스트의 활동 기록 → OpenCode → 모든 로컬 대화방 보기에서 프로젝트별 작업 폴더와 관계없이 로컬 대화방을 확인해. 보관된 세션과 하위 세션은 제외해. 목록에서 대화방을 선택할 때 해당 대화를 읽어. 팀에는 업무에 연결하고 저장한 사본만 보여.
+
+기본 경로는 `~/.local/share/opencode/opencode.db`야. 허브 실행 환경의 XDG_DATA_HOME 또는 OPENCODE_DB도 지원해. 로컬 SQLite를 읽기 전용으로 열어. 별도 서버의 대화방이나 다른 DB 형식은 지원하지 않아. DB 파일은 공유하거나 업로드하지 마.
 
 ## OpenCode로 이어서 작업하기
 

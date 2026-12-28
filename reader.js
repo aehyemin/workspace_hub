@@ -1,6 +1,7 @@
 // Loaded only by the local Python server.
 window.reader = (() => {
   const key = 'LOCAL_KEY';
+  let desktop = false;
   let sessions = null, current = null, messages = [], busy = false, error = '';
   let query = '', titleFilter = '', pos = 0, loaded = '';
   const limit = 30;
@@ -26,7 +27,7 @@ window.reader = (() => {
     current = session;
     if (active()) show();
     try {
-      const res = await fetch(session ? '/conversation' : '/sessions', {
+      const res = await fetch((desktop ? '/desktop-' : '/') + (session ? 'conversation' : 'sessions'), {
         method:'POST', headers:{'X-Hub-Key':key}, body:session ? session.id : ''
       });
       const rows = await res.json();
@@ -53,6 +54,10 @@ window.reader = (() => {
     if (!target) return;
     const term = (current ? query : titleFilter).trim().toLowerCase();
     if (!current) {
+      if (desktop && !sessions?.length) {
+        target.innerHTML='<p>이 PC의 OpenCode DB에 보관 처리되지 않은 대화방이 없어. 앱에서 사용하는 서버와 DB 위치를 확인해.</p>';
+        return;
+      }
       if (!sessions?.length) {
         target.innerHTML = '<section class="soft"><b>OpenCode가 세션 0개를 반환했어.</b>'+
           '<p>OpenCode를 실행한 터미널에서 pwd를 입력해. 아래 작업 폴더와 다르면 설정에서 변경해.</p>'+
@@ -63,9 +68,9 @@ window.reader = (() => {
         return;
       }
       target.innerHTML = list(sessions, (s,i) =>
-        '<div class="item"><div class="grow"><button onclick="reader.open('+i+')">'+esc(s.title)+'</button><div class="sub">'+esc(categoryOf(s.title))+' · '+esc(date(s.updated))+'</div></div>'+icon('next')+'</div>',
-        s => (s.title+' '+categoryOf(s.title)).toLowerCase().includes(term));
-      if(term && !sessions.some(s => (s.title+' '+categoryOf(s.title)).toLowerCase().includes(term)))
+        '<div class="item"><div class="grow"><button onclick="reader.open('+i+')">'+esc(s.title)+'</button><div class="sub">'+esc(categoryOf(s.title))+' · '+esc(date(s.updated))+(s.directory?'<br>'+esc(s.directory):'')+'</div></div>'+icon('next')+'</div>',
+        s => (s.title+' '+categoryOf(s.title)+' '+(s.directory||'')).toLowerCase().includes(term));
+      if(term && !sessions.some(s => (s.title+' '+categoryOf(s.title)+' '+(s.directory||'')).toLowerCase().includes(term)))
         target.innerHTML='<p>세션 '+sessions.length+'개 중 검색 결과가 없어. <button class="outline" onclick="reader.clearSearch()">검색 초기화</button></p>';
       return;
     }
@@ -88,6 +93,7 @@ window.reader = (() => {
     if (!view) return;
     view.innerHTML = '<div class="flex">'+(current?'<button class="outline" onclick="reader.back()">목록</button>':'')+
       '<strong class="grow">'+(current?esc(current.title):'OpenCode 세션')+'</strong><button class="outline" onclick="reader.reload()" '+(busy?'disabled':'')+'>다시 읽기</button></div>';
+    if (!current) view.innerHTML+='<div class="flex"><button class="outline" onclick="reader.switchSource()" '+(busy?'disabled':'')+'>'+(desktop?'작업 폴더로 돌아가기':'모든 로컬 대화방 보기')+'</button><small>'+(desktop?'이 PC의 OpenCode DB · 보관함과 하위 세션 제외':'작업 폴더 · CLI')+(!busy&&!error&&sessions?' · '+sessions.length+'개':'')+'</small></div>';
     if (busy) {view.innerHTML+='<p>불러오는 중…</p>';return}
     if (error) {view.innerHTML+='<p role="alert">'+esc(error)+'</p>';return}
     view.innerHTML += '<p class="lead">'+(current?'사용자와 모델의 대화만 표시 · 한 페이지에 30개':'세션을 열면 대화 전체에서 질문과 답변을 검색할 수 있어.')+'</p>'+
@@ -233,6 +239,13 @@ window.reader = (() => {
       if(mix.connected())mix.scan();
       if(busy) return toast('세션을 읽고 있어.');
       load().then(()=>toast(error || 'OpenCode 세션 목록 갱신 완료'));
+    },
+    switchSource(){
+      if(busy || window.teamView)return;
+      desktop=!desktop;
+      sessions=null;
+      titleFilter='';
+      return load();
     },
     async checkSessions(button){
       const status=$('#sessionStatus');

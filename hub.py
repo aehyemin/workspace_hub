@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import sqlite3
+from contextlib import closing
 import subprocess
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import webbrowser
@@ -60,6 +62,49 @@ def sessions(folder):
     if data and not rows:
         raise ReaderError("지원하는 세션 ID를 찾지 못했어요.")
     return rows
+
+
+def desktop_path():
+    base = Path(os.environ.get("XDG_DATA_HOME") or Path.home()/".local"/"share")
+    return Path(os.environ.get("OPENCODE_DB") or base/"opencode"/"opencode.db")
+
+
+def desktop_sessions(sid=None):
+    """Read top-level local conversations only, with no CLI project filter."""
+    path = desktop_path()
+    if (not path.is_absolute() or path.as_posix().startswith("//") or not path.is_file()):
+        raise ReaderError("로컬 OpenCode DB를 찾지 못했어. opencode debug paths db로 위치를 확인해. 조회 경로 · "+str(path))
+    try:
+        with closing(sqlite3.connect(path.as_uri()+"?mode=ro", uri=True, timeout=2)) as db:
+            db.execute("PRAGMA query_only=ON")
+            db.execute("PRAGMA trusted_schema=OFF")
+            db.execute("BEGIN")
+            cols = {r[1] for r in db.execute("PRAGMA table_info(session)")}
+            sql = "SELECT id,title,directory,time_updated FROM session WHERE parent_id IS NULL"
+            if "time_archived" in cols:
+                sql += " AND time_archived IS NULL"
+            if sid is None:
+                return [dict(id=i,title=t or i,directory=d or "",updated=u)
+                        for i,t,d,u in db.execute(sql+" ORDER BY time_updated DESC")
+                        if isinstance(i,str) and SID.fullmatch(i)]
+            row = db.execute(sql+" AND id=?", (sid,)).fetchone()
+            if not row:
+                raise ReaderError("대화방 목록을 다시 읽고 선택해.")
+            messages = {}
+            for mid, created, raw in db.execute(
+                    "SELECT id,time_created,data FROM message WHERE session_id=? ORDER BY time_created,id", (sid,)):
+                info = json.loads(raw)
+                if info.get("role") in ("user","assistant"):
+                    messages[mid] = dict(info=dict(role=info["role"],time=dict(created=created)),parts=[])
+            for mid, raw in db.execute(
+                    "SELECT message_id,data FROM part WHERE session_id=? ORDER BY time_created,id", (sid,)):
+                if mid in messages:
+                    part = json.loads(raw)
+                    if part.get("type") in ("text","tool","tool-call") and not part.get("ignored"):
+                        messages[mid]["parts"].append(part)
+            return transcript(dict(info=dict(directory=row[2]),messages=list(messages.values())))
+    except (sqlite3.Error, ValueError, AttributeError, TypeError) as exc:
+        raise ReaderError("로컬 DB 형식 또는 읽기 권한을 확인해. 작업 폴더 조회도 사용할 수 있어.") from exc
 
 
 def changes(parts, root=None):
@@ -271,6 +316,14 @@ class Handler(BaseHTTPRequestHandler):
                     rows = notes.review_zip(self.rfile.read(length))
                 except ValueError:
                     raise ReaderError("ZIP 안의 .agent/context.json, review.json 또는 tasks.json을 확인해.") from None
+            elif self.path == "/desktop-sessions":
+                rows = desktop_sessions()
+                self.server.desktop_ids = {r["id"] for r in rows}
+            elif self.path == "/desktop-conversation":
+                sid = self.rfile.read(length).decode("ascii")
+                if sid not in self.server.desktop_ids:
+                    raise ReaderError("대화방 목록을 다시 읽고 선택해.")
+                rows = desktop_sessions(sid)
             elif self.path == "/sessions":
                 rows = sessions(self.server.folder)
                 self.server.ids = {r["id"] for r in rows}
@@ -296,6 +349,7 @@ def make_server(folder):
     server.host = "127.0.0.1:" + str(server.server_port)
     server.key = secrets.token_hex(24)
     server.ids = set()
+    server.desktop_ids = set()
     connections.init(server)
     return server
 
