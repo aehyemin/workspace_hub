@@ -1,35 +1,50 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-004",
+  "task_id": "HUB-005",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "efc042fb1184ae4969a88f2e578cd88931ff8f42",
-  "code_modified_at": "2026-12-28T06:53:42Z",
-  "title": "업무 자동 분류와 프로젝트별 자료 관리",
-  "summary": "자료 연결 시 세부 업무를 분류하고 시스템 태그를 표시한다.",
+  "source_commit": "4309f0c3af73f5790d52d640a64e55a782cbf98e",
+  "code_modified_at": "2026-12-28T07:13:50Z",
+  "title": "업무 인계 및 팀 공유",
+  "request": "외부에서 만든 작업 기록을 내부에서 이어받고 같은 허브에서 프로젝트 자료를 관리",
+  "discussion": [
+    "같은 프로젝트 화면에서 연결된 기록을 팀이 함께 확인"
+  ],
   "completed": [
-    "두 기본 프로젝트와 추가 설정",
-    "메모 구역별 분류와 수동 이동",
-    "미분류 사내 모델 분류 및 프로젝트 탭"
+    "호스트 UI 연결 설정",
+    "OpenCode 업무 인계 파일 생성",
+    "HTTPS 팀 공유 및 동시 저장 충돌 방지"
   ],
   "decisions": [
-    "시스템 이름만으로 업무를 정하지 않음",
-    "미분류 자료 사이의 버전 비교 제외"
+    "원본 폴더와 모델 설정은 호스트에서만 접근",
+    "작업별 별도 폴더를 사용해 기존 지침 보존"
+  ],
+  "rejected": [
+    "수정 시각만으로 코드 계보를 판단하지 않음"
   ],
   "verified": [
-    "Python 테스트 10개",
-    "Node 분류와 태그 및 저장 복원 테스트"
-  ],
-  "risks": [
-    "저장한 대화 및 메모 사본은 로컬 평문 파일에 포함됨"
+    "Python 테스트 13개",
+    "Node 화면 및 1001개 대화 메시지 테스트"
   ],
   "pending": [
-    "실제 사내 게이트웨이와 브라우저 환경에서 검증"
+    "실제 사내망에서 주소와 인증서, 모델 및 OpenCode 연결 확인"
+  ],
+  "risks": [
+    "공용 로그인으로 개인별 작성자를 구분하지 않음"
+  ],
+  "validation": [
+    "팀 계정으로 연결한 업무를 확인하고 같은 저장본에 대한 중복 편집을 시험"
   ],
   "sha256": {
-    "index.html": "b1b4b6bdd9224b694be5e1f08dfcedb3c3f078a85cfa07a82969f75620811509",
-    "index.md": "5b336678c9b2469e4f91dd68f193f03a75c1ed30f0d34bff241acfba3ba595d2",
-    "local_hub.py": "ed62023c872033eaeba649bec6c853e57bf9ff282d6549dcae37f9416444340f",
-    "test_ui.cjs": "36d93b8d24e69377c490674254f4c14edbbba224fd70130419f282f43c735ab4",
-    "test_workspace.py": "eb9bb2a4a38bd5135880faa6ffd82f06ef1bf9d0fb3cd399996e5d8c1ed00ac5"
+    "index.html": "7a5809d52bf84436c1712f11a9f045dfc8b40e488634775bc91b787b7d634604",
+    "reader.js": "900687a65c873fca91243bac69e5ed0aa5a1bfba889072923e42526fb8c3a346",
+    "hub.py": "66df804a4e7ca106942c66967edfa76acf5924705317d0f4ea1bb04199e6d933",
+    "local_hub.py": "e6e4baa35d569dd4474dfb6badc6060f69620b5f67b58be5e5361297d7169bbf",
+    "connections.py": "017dd1dc5abee00bb12dde04deff2127a38c1c37b5b69640449861cb7b1fa75a",
+    "handoff.py": "0268afbf25d86252e9a3ae4cf46b3c6ac542cd32ea2f72a6fbddc39fbc5282ff",
+    "notes.py": "f553c3200f77cfb8f8a4a0318f9a4bf02baf7d3fb0f2a3cbbe1e4e39aaf7fb78",
+    "test_sharing.py": "85fa3472896b6b7cb9582c8af667b44b64ac1c9875580f8ce57159c07bc81095",
+    "test_ui.cjs": "6c5effdaac59a09a5282c3fbe721a71d12e2af3888a3de9a53e4f6906e43c4b6",
+    "index.md": "df73476f5abd484cd01f522c47476be3a796cf9437a351eb553cccf481a16e9f",
+    ".agent/index.md": "67720d283f8e83525b5bc4019ffda52a850d7cfb8ea1004b6e9a1c5489be57ce"
   }
 }
