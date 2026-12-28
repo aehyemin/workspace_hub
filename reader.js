@@ -35,7 +35,7 @@ window.reader = (() => {
         messages = rows;
         pos = Math.max(0, Math.ceil(rows.length / limit) - 1);
       } else {
-        sessions = rows;
+        sessions = rows.slice().sort((a,b)=>(epoch(b.updated)||0)-(epoch(a.updated)||0));
         messages = [];
       }
       query = '';
@@ -66,9 +66,9 @@ window.reader = (() => {
       '<button class="outline" '+(pos>=last?'disabled':'')+' onclick="reader.turn(1)">다음</button></div>'+
       found.slice(pos*limit,(pos+1)*limit).map(i=>{
         const m = messages[i];
-        return '<section class="panel" id="msg'+i+'"><div class="flex"><strong>'+(m.role==='user'?'나':'OpenCode')+'</strong><small>'+esc(date(m.created))+'</small>'+
+        return '<section class="panel message '+(m.role==='user'?'request':'reply')+'" id="msg'+i+'"><div class="flex"><strong>'+(m.role==='user'?'나':'OpenCode')+'</strong><time>'+esc(date(m.created))+'</time>'+
           (term?'<button class="outline right" onclick="reader.context('+i+')">앞뒤 보기</button>':'')+
-          '</div><div style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px">'+esc(m.text)+'</div></section>';
+          '</div><div class="message-body">'+esc(m.text)+'</div></section>';
       }).join('') + (found.length?'':empty);
   }
 
@@ -79,8 +79,8 @@ window.reader = (() => {
       '<strong class="grow">'+(current?esc(current.title):'OpenCode 세션')+'</strong><button class="outline" onclick="reader.reload()" '+(busy?'disabled':'')+'>다시 읽기</button></div>';
     if (busy) {view.innerHTML+='<p>불러오는 중…</p>';return}
     if (error) {view.innerHTML+='<p role="alert">'+esc(error)+'</p>';return}
-    view.innerHTML += '<p class="lead">'+(current?'사용자와 모델의 대화만 표시 · 한 페이지에 30개':'세션을 선택하면 대화가 열려요.')+'</p>'+
-      '<input id="ocSearch" aria-label="검색" placeholder="'+(current?'이 대화 전체 검색':'세션 제목 검색')+'"><div id="matches"></div>';
+    view.innerHTML += '<p class="lead">'+(current?'사용자와 모델의 대화만 표시 · 한 페이지에 30개':'세션을 열면 대화 전체에서 질문과 답변을 검색할 수 있어.')+'</p>'+
+      '<input id="ocSearch" aria-label="검색" placeholder="'+(current?'이 대화의 질문과 답변 검색':'세션 제목이나 업무 분야 검색')+'"><div id="matches"></div>';
     if(current&&messages.length){
       const request=messages.find(m=>m.role==='user')?.text||'';
       const result=messages.filter(m=>m.role==='assistant').pop()?.text||'';
@@ -150,7 +150,7 @@ window.reader = (() => {
     if(window.teamView)return '<p class="soft">팀 공유 중 · 원본 연결 설정과 모델 호출은 호스트 PC에서 관리해.</p>';
     if(!config)return '<p>설정을 읽는 중…</p>';
     const c=config;
-    const input=(label,k,hint='',v=c[k]||'',type='text')=>'<label style="display:block;margin-top:10px">'+label+'<input name="'+k+'" type="'+type+'" autocomplete="off" placeholder="'+esc(hint)+'" value="'+esc(v)+'"></label>';
+    const input=(label,k,hint='',v=c[k]||'',type='text')=>'<label class="setting-field">'+label+'<input name="'+k+'" type="'+type+'" autocomplete="off" placeholder="'+esc(hint)+'" value="'+esc(v)+'"></label>';
     return '<form class="panel" onsubmit="event.preventDefault();reader.configure(this)"><h2>로컬 연결</h2>'+
       input('Obsidian 보관함 · 선택','vault','C:/Notes')+
       input('OpenCode 작업 폴더','project')+input('허브 자료 폴더 · Git 외부','workspace')+
@@ -201,10 +201,10 @@ window.reader = (() => {
       $('article').innerHTML='<h1>활동 기록</h1>'+tabs(['전체 예시','OpenCode','ChatGPT','Obsidian'])+mix.notesView();
       mix.noteList();return
     }
-    if(page===1)$('article').insertAdjacentHTML('afterbegin','<button class="outline" onclick="mix.saveLocal()">업무 저장</button> <small>예시 할 일 포함</small>');
+
 
     if (!active()) return;
-    $('article').innerHTML = '<h1>활동 기록</h1><p class="lead">이 PC의 OpenCode 기록을 읽습니다. 대화를 열면 통합 맥락에 연결할 수 있어.</p>'+
+    $('article').innerHTML = '<h1>활동 기록</h1><p class="lead">이 PC의 OpenCode 세션을 최근 수정 순으로 표시해. 대화를 열어 통합 맥락에 연결할 수 있어.</p>'+
       tabs(['전체 예시','OpenCode','ChatGPT','Obsidian'])+'<div id="oc"></div>';
     if (loaded) $('article .lead').textContent += ' 마지막 조회 '+loaded;
     if (sessions===null && !busy && !error) load();

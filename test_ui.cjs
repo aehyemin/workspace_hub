@@ -46,6 +46,9 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  await m.restore();
  repo.data.push({repo:'owner/demo',branch:'main',area:'예시',who:'내 저장소',changes:[],files:new Map([['a','hash']]),commit:'a'.repeat(40)});
  m.git(0);
+ assert(repo.cards('내 저장소').includes('전체 파일 · 1개'));
+ assert(repo.fileList(0,'a').includes('<li>a</li>'));
+ assert(!repo.fileList(0,'zzz').includes('<li>a</li>'));
  m.attach({type:'로컬',id:'doc',title:'doc',text:'문서'});
  m.attach({type:'Obsidian',id:'note',title:'note',text:'메모',part:{tasks:[]}});
  m.enable(true);await m.saveLocal();

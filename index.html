@@ -33,6 +33,127 @@ aside footer{padding-top:16px}
 .homejump{display:flex;justify-content:space-between;width:100%;padding:14px 0;border-bottom:1px solid var(--line);border-radius:0}
 @media(max-width:930px){article{margin-top:0;padding-top:15px}article>h1:first-child,article>.flex:first-child>h1,article>.lead:first-child{margin-left:46px}article>.hero:first-child{padding-left:52px}}
 @media(max-width:640px){.event{display:grid;grid-template-columns:39px 1fr auto auto;gap:6px 9px;padding:12px 0;border-bottom:1px solid var(--line)}.event i{display:none}.event .grow{grid-row:2;grid-column:2/-1}.event .src{justify-self:start}.summary{padding:16px}.summary h2{font-size:18px}.nextstep .icon{display:none}.nextstep{display:block;padding:13px}.nextstep button{margin-top:12px}.ptabs{margin:12px 0 15px}.hero>svg{width:35%}}
+
+/* Reading rhythm and keyboard navigation */
+body{
+ --muted:#53635e;--line:#dde5e2;--green:#086650;--space:clamp(18px,2.1vw,26px);
+ font-family:"Segoe UI","Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR",sans-serif;
+ font-size:1rem;line-height:1.78;letter-spacing:normal;color:#202d29;
+ word-break:keep-all;overflow-wrap:anywhere;line-break:strict
+}
+article{width:min(900px,calc(100% - 80px));margin:40px auto 96px}
+h1,h2,h3{letter-spacing:-.025em;line-height:1.43;text-wrap:balance;color:#192924}
+h1{font-size:1.85rem;margin:0 0 10px}
+h2{font-size:1.2rem;margin:36px 0 14px;gap:12px}
+h3{font-size:1.075rem;margin:12px 0 6px}
+p{margin:10px 0 16px}
+p:last-child,.panel>:last-child,.soft>:last-child{margin-bottom:0}
+.lead{margin:0 0 24px;font-size:.97rem;max-width:76ch}
+.sub,.update div,small,time,.link,h2 button,.summary small,.update time{font-size:.875rem;line-height:1.65}
+.sub{margin:6px 0 0;color:var(--muted)}
+button,.outline,.primary,.tabs button,aside button,.update b{font-size:.94rem;line-height:1.5}
+button,.outline,.primary{padding:9px 14px;min-height:40px;max-width:100%;overflow-wrap:anywhere}
+button:disabled{cursor:default;opacity:.58}
+button.check{min-height:20px;width:20px;height:20px;padding:0}
+button.link{min-height:36px;padding:6px 9px}
+a.outline{text-decoration:none;box-sizing:border-box}
+:where(button,a,summary,input,select,textarea):focus-visible{outline:3px solid #15755d;outline-offset:3px}
+aside{width:248px;padding:0 14px 12px;font-size:.94rem}
+main{margin-left:248px}
+aside button{margin:2px 0;padding:10px 12px}
+aside small{font-size:.84rem;margin:22px 12px 8px}
+aside .brand{font-size:1.02rem;letter-spacing:-.02em;white-space:nowrap;padding:18px 4px 20px}
+.brand button{min-height:32px;flex:none}
+aside footer{padding-top:10px;border-top:1px solid var(--line)}
+.navfoot{font-size:.8rem;padding-top:8px}
+.flex,.item,h2{flex-wrap:wrap;gap:10px 12px}
+.flex>*,.item>*,.homejump>*,.panel>*{min-width:0;max-width:100%}
+.flex>.grow,.item>.grow{flex:1 1 200px}
+.item{padding:16px 4px;gap:10px 16px;min-height:64px}
+.item .grow button,.homejump{font-size:1rem;line-height:1.68;min-height:0}
+.homejump{padding:18px 5px;gap:14px}
+.homejump p{margin:6px 0}
+.item .sub{margin-top:5px}
+.pill,.status,.src{font-size:.82rem;line-height:1.5;padding:4px 9px;white-space:normal;display:inline-block;vertical-align:middle}
+.src{width:auto;min-width:86px;font-weight:600}
+.pill+.pill{margin-left:4px}
+.summary,.soft,.panel{padding:var(--space);border-radius:14px;margin:20px 0 0}
+.panel h2:not(:first-child),.panel .settings-section{border-top:1px solid var(--line);margin-top:28px;padding-top:24px}
+.panel h2{margin:0 0 14px}
+.panel h3{margin:10px 0 6px}
+.panel p,.soft p,.summary p{max-width:74ch;line-height:1.8}
+.summary h2{font-size:1.32rem;margin:12px 0}
+.panel>.flex+.flex,.panel details+.flex,.panel>.outline,.panel>.flex+details,.panel>details{margin-top:16px}
+.summary+.soft,.soft+.summary,.soft+.soft{margin-top:16px}
+summary{cursor:pointer;color:#294a40;padding:5px 0;font-weight:600}
+details[open]>summary{padding-bottom:12px}
+.tabs{gap:6px;padding-bottom:12px;margin:20px 0 24px;border-bottom:1px solid var(--line)}
+.tabs button{padding:9px 14px;color:#41514c}
+.tabs .active{color:var(--green)}
+input,select,textarea{font:inherit;line-height:1.55;letter-spacing:normal;padding:11px 13px;margin:8px 0 18px;border:1px solid #cbd7d1;border-radius:9px;color:inherit;background:#fff;min-width:0;max-width:100%}
+textarea{resize:vertical;line-height:1.8}
+input[type=checkbox]{display:inline-block;margin:0 9px 0 0;width:18px!important;height:18px;flex:none;vertical-align:-3px;accent-color:var(--green)}
+input[type=file]{font-size:.9rem;overflow:hidden}
+form label{display:block;font-weight:600;margin-top:18px;font-size:.94rem}
+form label input{font-size:1rem;font-weight:400}
+form label:has(input[type=checkbox]){display:flex;align-items:baseline;gap:2px}
+form label:has(input[type=checkbox]) input{align-self:flex-start;margin-top:4px}
+form label+p.sub{margin-left:29px}
+form label+small{display:block;margin-top:-8px}
+form .flex input,.flex>input.grow{margin:0}
+#testStatus:empty,#updateStatus:empty{display:none}
+form.panel>button,.panel form>button{margin-top:6px}
+#oc>.lead{margin:8px 0 18px}
+#ocSearch,#noteQuery{margin:20px 0}
+#matches .item{padding:16px 8px}
+#matches .item .grow button{font-weight:600}
+.message{margin:18px 0 0;scroll-margin-top:28px}
+.message.request{background:#f3f9f6;border-color:#d9e9e2}
+.message.request strong{color:#095c45}
+.message .flex{padding-bottom:12px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.message time{margin-left:auto}
+.prose,.message-body{font:inherit;font-size:1rem;line-height:1.88;letter-spacing:normal;white-space:pre-wrap;overflow-wrap:anywhere;max-width:75ch;tab-size:4}
+pre{font: .9rem/1.76 Consolas,ui-monospace,"Malgun Gothic",monospace;white-space:pre-wrap;overflow-wrap:anywhere;padding:16px 18px;margin:14px 0;tab-size:4}
+pre.prose{background:none;padding:0}
+dialog{padding:0 26px 26px;width:min(570px,94vw);max-height:86vh;overscroll-behavior:contain}
+dialog:has(pre),dialog:has(textarea){width:min(810px,94vw)}
+dialog h2{position:sticky;top:0;background:white;padding:19px 0 14px;border-bottom:1px solid var(--line);margin:0 0 20px;z-index:1}
+dialog h2 button{padding:6px 8px;min-height:36px}
+.source-actions{gap:10px;margin:14px 0 18px}
+.save-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.save-bar small{flex:1 1 230px}
+.repo-files{background:#f7faf9;border-radius:10px;padding:10px 16px}
+.repo-files summary{font-size:.93rem}
+.repo-files ul{max-height:320px;overflow:auto;list-style:none;margin:0;padding:0}
+.repo-files li{padding:9px 2px;border-bottom:1px solid var(--line);font-size:.93rem}
+.repo-files li:last-child{border:0}
+.repo-files input{margin-bottom:10px}
+@media(min-width:931px){.collapsed article{width:min(900px,calc(100% - 148px))}}
+@media(max-width:930px){
+ main{margin:0}article{width:min(92%,800px);margin-top:0;padding-top:64px}
+ article>h1:first-child,article>.flex:first-child>h1,article>.lead:first-child{margin-left:0}
+ article>.hero:first-child{padding-left:22px}
+ #menu{left:4%;top:10px;min-height:38px;padding:8px 11px}
+ aside{width:min(285px,88vw)}
+}
+@media(max-width:640px){
+ body{--space:16px;line-height:1.75}article{margin-bottom:64px}
+ h1{font-size:1.55rem}h2{font-size:1.13rem;margin-top:28px}
+ .summary h2{font-size:1.16rem}
+ .panel,.soft,.summary{margin-top:16px}
+ .tabs{gap:5px;margin:16px 0 18px}.tabs button{padding:8px 10px;font-size:.89rem}
+ .flex,.item{gap:10px}.item{padding:14px 2px}.task .grow{flex-basis:130px}
+ .source-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .source-actions button{min-height:44px;padding:8px}
+ .outline,.primary,.link{font-size:.89rem;padding:9px 11px}
+ .event{grid-template-columns:1fr;gap:4px;padding:14px 0}
+ .message time{font-size:.8rem}
+ .save-bar small{flex-basis:100%}
+ .pill,.src{font-size:.8rem}
+ dialog{padding:0 16px 20px}dialog h2{padding:12px 0}
+ pre{padding:12px}
+ .prose,.message-body{line-height:1.8}
+}
 </style>
 <aside></aside><main><button id="menu" aria-label="메뉴 펼치기" onclick="toggleSide()"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" fill="none"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M8 3v14"/></svg></button><article></article></main><dialog></dialog><div id="toast" role="status"></div>
 <script>
@@ -56,7 +177,7 @@ let page=8,filter=0,suggest=true,timer;
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'),dot=i=>'<i class="dot" style="background:'+colors[i]+'"></i>',badge=s=>'<span class="pill">'+s+'</span>',empty='<div class="empty">표시할 항목이 없어요.</div>';
 function toast(s){clearTimeout(timer);$('#toast').textContent=s;$('#toast').style.display='block';timer=setTimeout(()=>$('#toast').style.display='none',2600)}
 function go(i){if(i===4||i===5)i+=7;category=-1;page=i;filter=i===2&&window.reader?1:0;$('aside').classList.remove('open');render();scrollTo(0,0)}
-function modal(title,body){$('dialog').innerHTML='<h2>'+title+'<button class="right" aria-label="닫기" onclick="closeBox()">'+icon('x')+'</button></h2>'+body;if(!$('dialog').open)$('dialog').showModal()}
+function modal(title,body){$('dialog').scrollTop=0;$('dialog').innerHTML='<h2>'+title+'<button class="right" aria-label="닫기" onclick="closeBox()">'+icon('x')+'</button></h2>'+body;if(!$('dialog').open)$('dialog').showModal()}
 const popup=$('dialog');
 let outsideStart=false;
 function outside(e){
@@ -245,6 +366,16 @@ const repos=(()=>{
       render();toast(r.first?'첫 ZIP을 비교 기준으로 등록했어.':'변경 파일 '+changes.length+'개')
     }catch(e){toast(e.message)}finally{r.loading=false}
   }
+  function fileList(i,query='',limit=80){
+    const r=data[i],term=query.trim().toLowerCase();
+    const paths=[...r.files.keys()].filter(path=>path.toLowerCase().includes(term)).sort();
+    return '<small>'+paths.length+'개 파일 · '+esc(r.branch||'main')+'</small><ul>'+
+      paths.slice(0,limit).map(path=>'<li>'+esc(path)+'</li>').join('')+'</ul>'+
+      (paths.length>limit?'<button class="link" onclick="repos.searchFiles('+i+','+(limit+80)+')">더 보기</button>':'')
+  }
+  function searchFiles(i,limit){
+    $('#fileList'+i).innerHTML=fileList(i,$('#fileSearch'+i).value,limit)
+  }
   function cards(who,compact=false){
     return data.map((r,i)=>{
       if(who&&r.who!==who)return '';
@@ -252,12 +383,14 @@ const repos=(()=>{
       const summary=r.changes?.slice(0,3).map(([n,t])=>n+' '+t).join(' · ')||'';
       return `<section class="panel" style="overflow-wrap:anywhere"><div class="flex"><b class="green">${esc(r.area)}</b>${badge(esc(r.who))}<small class="right">${status}</small></div>
       <h3>${esc(r.repo)} ${r.folder?' / '+esc(r.folder):''}</h3>
+      ${!compact&&r.files?`<details class="repo-files" ontoggle="if(this.open)repos.searchFiles(${i})"><summary>전체 파일 · ${r.files.size}개</summary><input type="search" placeholder="파일명 또는 경로 검색" aria-label="저장소 파일 검색" id="fileSearch${i}" oninput="repos.searchFiles(${i})"><div id="fileList${i}"></div></details>`:''}
+      ${!compact&&!r.files?'<p class="sub">저장소의 첫 ZIP을 선택하면 전체 파일 목록이 보여. 다음 ZIP부터 변경 사항을 비교해.</p>':''}
       ${summary?'<p>'+esc(summary)+'</p>':''}
       ${!compact&&r.changes?.length?'<details><summary>변경 파일 전체</summary>'+r.changes.map(([n,t])=>'<p>'+badge(esc(t))+' '+esc(n)+'</p>').join('')+'</details>':''}
       <div class="flex">${link(r)}${compact?'':'<button class="outline" onclick="mix.git('+i+')">업무에 연결 · '+esc(mix.groupName())+'</button>'}${compact?'':`<button class="outline" onclick="repos.form(${i})">수정</button><input type="file" accept=".zip" style="display:none" id="zip${i}" onchange="repos.load(${i},this.files[0]);this.value=''"><button class="outline" onclick="$('#zip${i}').click()">ZIP 선택</button>`}</div>
       ${!compact&&r.changes?.length?'<button class="outline" onclick="repos.review('+i+')">사내 모델 변경 검토</button>':''}
       ${!compact&&r.answer?'<pre>'+esc(r.answer)+'</pre>':''}
-      ${!compact?'<p class="sub">'+esc(r.file||'')+(r.commit?'':' · 커밋 번호가 없어 이력만 표시')+'</p>':''}</section>`
+      ${!compact?'<p class="sub">'+esc(r.file||'')+(r.commit||!r.file?'':' · 커밋 번호가 없어 이력만 표시')+'</p>':''}</section>`
     }).join('')
   }
   function recordLink(r){
@@ -265,7 +398,7 @@ const repos=(()=>{
     if(selected)return link({...selected,commit:''},r.commit||r.linkedCommit);
     return r.repo?link({repo:r.repo},r.commit):'';
   }
-  return {form,save,load,cards,link,parse,sha,recordLink,data,
+  return {form,save,load,cards,searchFiles,fileList,link,parse,sha,recordLink,data,
     review(i){localDesk.review('repo',i)},
     preview(i){const r=data[i];return JSON.stringify({area:r.area,folder:r.folder,changes:r.changes?.slice(0,250),commit:r.commit},null,2)}
   };
@@ -416,7 +549,7 @@ const mix=(()=>{
   function collaboration(){
     if(!group)return '';
     const g=groups[group],info=handoffs[group];
-    return '<section class="panel"><div class="flex"><b class="grow">공동 작업 메모</b><button class="outline" onclick="mix.edit()">편집</button></div><pre>'+esc(g.memo||'진행 상황과 다음 작업을 남겨.')+'</pre>'+
+    return '<section class="panel"><div class="flex"><b class="grow">공동 작업 메모</b><button class="outline" onclick="mix.edit()">편집</button></div><pre class="prose">'+esc(g.memo||'진행 상황과 다음 작업을 남겨.')+'</pre>'+
       (g.analysis?'<details><summary>사내 모델 종합 의견</summary><pre>'+esc(g.analysis)+'</pre></details>':'')+
       (window.reader&&!window.teamView?'<div class="flex"><label><input style="width:auto" type="checkbox" '+(g.handoff?'checked':'')+' onchange="mix.enable(this.checked)"> 저장할 때 OpenCode 인계 파일 갱신</label></div>'+
       (g.handoff?'<p class="sub">업무 전용 폴더에서 사내 OpenCode를 시작해. 기존 프로젝트 파일은 수정하지 않아.</p><pre>'+esc(info?.error||(info?.path?'Set-Location -LiteralPath \x27'+info.path.replaceAll("'","''")+'\x27\nopencode':'저장하면 실행 경로가 표시돼.'))+'</pre>':''):'')+'</section>'
@@ -550,7 +683,7 @@ const mix=(()=>{
     const dest=$('#noteList');if(!dest)return;
     const term=$('#noteQuery').value.toLowerCase();
     dest.innerHTML=list(notes,(n,i)=>`<details class="panel"><summary style="cursor:pointer;overflow-wrap:anywhere"><b>${esc(n.path)}</b> · ${n.date?'일일 메모':'날짜 미정'} · ${n.sections.length}개 구역</summary><button class="outline" onclick="mix.daily(${i})">메모 전체를 구역별로 자동 분류</button>
-    ${n.sections.map((p,j)=>`<div class="item"><div class="grow"><strong>${esc(p.title)}</strong><pre>${esc(p.text)}</pre>
+    ${n.sections.map((p,j)=>`<div class="item"><div class="grow"><strong>${esc(p.title)}</strong><pre class="prose">${esc(p.text)}</pre>
     ${p.tasks.map(t=>'<div class="sub">할 일 후보 · '+esc(t.text)+' · 기한 '+esc(t.due||'미정')+'</div>').join('')}
     <button class="outline" onclick="mix.attachNote(${i},${j})">이 구역을 통합 맥락에 연결</button></div></div>`).join('')}
     ${n.images.length?'<small>이미지 참조 · '+esc(n.images.join(' · '))+'</small>':''}</details>`,
@@ -651,8 +784,8 @@ const mix=(()=>{
   function view(){
     return `<h1>통합 맥락</h1><p class="lead">같은 업무의 기록을 연결하면 계획과 실행 결과를 한곳에서 볼 수 있어.</p>
     <div class="flex" style="margin:18px 0"><select class="grow" style="margin:0" aria-label="업무 선택" onchange="mix.choose(this.selectedIndex)">${groups.map((g,i)=>'<option '+(group===i?'selected':'')+'>'+esc(g.name)+' ('+g.items.length+')</option>').join('')}</select><button class="outline" onclick="mix.newGroup()">＋ 세부 업무</button></div>
-    <div class="flex"><input type="file" id="gptFile" style="display:none" accept=".json,.zip" onchange="mix.addFile(this.files[0]);this.value=''"><button class="outline" onclick="$('#gptFile').click()">＋ GPT 기록</button><button class="outline" onclick="mix.pick(1)">＋ OpenCode 대화</button><button class="outline" onclick="mix.pick(3)">＋ Obsidian 메모</button><button class="outline" onclick="go(7)">＋ Git</button><button class="outline" onclick="mix.docs()">＋ 로컬 문서</button><button class="outline" onclick="go(11);filter=2;render()">＋ Flow</button></div>
-    <p class="sub">${window.reader?'<button class="primary" onclick="mix.saveLocal()">업무 저장</button> <button class="outline" onclick="mix.reload()">최신 저장본 열기</button> 팀 공유 시 저장된 모든 대화·메모 사본이 팀에 보여.':'미리보기에서는 새로고침하면 연결이 초기화돼.'}</p>
+    <div class="flex source-actions"><input type="file" id="gptFile" style="display:none" accept=".json,.zip" onchange="mix.addFile(this.files[0]);this.value=''"><button class="outline" onclick="$('#gptFile').click()">＋ GPT 기록</button><button class="outline" onclick="mix.pick(1)">＋ OpenCode 대화</button><button class="outline" onclick="mix.pick(3)">＋ Obsidian 메모</button><button class="outline" onclick="go(7)">＋ Git</button><button class="outline" onclick="mix.docs()">＋ 로컬 문서</button><button class="outline" onclick="go(11);filter=2;render()">＋ Flow</button></div>
+    <div class="save-bar">${window.reader?'<button class="primary" onclick="mix.saveLocal()">업무 저장</button> <button class="outline" onclick="mix.reload()">최신 저장본 열기</button> <small>팀 공유 시 저장한 대화와 메모는 팀원 모두에게 보여.</small>':'미리보기에서는 새로고침하면 연결이 초기화돼.'}</div>
     ${collaboration()}
     ${group===0?`<div class="soft">미분류에서 연결하면 업무 단서가 뚜렷한 자료는 자동으로 분류해. 특정 업무를 선택하면 거기에 직접 연결해.${items().length?`<p><button class="outline" onclick="mix.organize()">규칙으로 재분류</button> <button class="outline" onclick="localDesk.review('classify')">사내 모델로 분류 · 최대 12건</button></p>`:''}</div>`:''}
     ${group===0?groups.map((g,i)=>i&&g.items.length?'<button class="homejump" onclick="mix.open('+i+')"><strong class="grow">'+esc(g.name)+'</strong>'+g.items.length+'건 '+icon('next')+'</button>':'').join(''):''}
@@ -691,7 +824,7 @@ const mix=(()=>{
     create(name,area){const j=target(area,name);if(j){closeBox();this.open(j)}},
     choose(i){localDesk.reset();group=i;render()},
     remove(i){delete groups[group].analysis;localDesk.reset();items().splice(i,1);render()},
-    original(i){const r=items()[i];modal('연결한 원문','<b>'+esc(r.title)+'</b><pre>'+esc(r.text)+'</pre>')}
+    original(i){const r=items()[i];modal('연결한 원문','<b>'+esc(r.title)+'</b><pre class="'+(['OpenCode','Obsidian'].includes(r.type)?'prose':'')+'">'+esc(r.text)+'</pre>')}
   };
 })();
 
@@ -767,7 +900,7 @@ const localDesk=(()=>{
   }
   function set(i,file,data){versions[i]={file,...flowShape(data)};delete answers.flow;filter=2;page=11;render()}
   function answer(k){
-    const a=answers[k];return a?'<h2>사내 모델 검토</h2><pre>'+esc(a)+'</pre>':''
+    const a=answers[k];return a?'<h2>사내 모델 검토</h2><pre class="prose">'+esc(a)+'</pre>':''
   }
   async function review(k,idx=-1,provided=''){
     if(busy)return toast('분석 중이야.');
@@ -812,7 +945,7 @@ const nav=i=>`<button class="${page===i?'active':''}" onclick="go(${i})">${i<4?i
 $('aside').innerHTML=`<div class="brand"><svg width="26" height="26" viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="#147460"/><path d="M6 10l8-4 8 4-8 4zM6 14l8 4 8-4M6 18l8 4 8-4" fill="none" stroke="white" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.65"/></svg>Workspace Hub<button aria-label="메뉴 접기" title="메뉴 접기" onclick="toggleSide()"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.6" fill="none"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M8 3v14"/></svg></button></div><button class="primary"  onclick="newTask()">${icon('plus')}새 할 일<kbd>N</kbd></button><button onclick="searchBox()">${icon('search')}검색<kbd>Ctrl K</kbd></button><hr>${[0,1,8,2,3].map(nav).join('')}<small>프로젝트</small>${mix.navigation()}<footer><button onclick="refreshHub()">${icon('reload')}전체 새로고침</button>${nav(7)}<div class="navfoot"><i></i>예시 데이터 · 12월 28일</div></footer>`;
 let html='',title=s=>'<h1>'+names[page]+'</h1><p class="lead">'+s+'</p>';
 if(page===0)html=`<section class="hero">${landscape}<small>예시 · 2026년 12월 28일 월요일</small><h1>오늘의 업무</h1><p>남은 할 일 <b>${n}건</b>과 읽지 않은 팀 소식 <b>${count}건</b>이 있어요.</p></section><button class="homejump" onclick="go(1);filter=1;render()"><span>오늘 할 일 · ${n}건</span>${icon('next',16)}</button><button class="homejump" onclick="go(3);filter=1;render()"><span>읽지 않은 팀 업데이트 · ${count}건</span>${icon('next',16)}</button>${mix.statusCards()?heading('연결된 업무')+mix.statusCards():''}${repos.cards(null,true)}${overview()}${suggest?heading('<span class="green">'+icon('star',20)+'</span> 발견한 할 일')+`<div class="soft flex"><div class="grow"><strong>공통코드 · 공백 처리 기준 확인</strong> <small> · 내일</small><div class="sub">Obsidian · 2026-12-28.md　“내일까지 공백 처리 기준을 확인하기.”</div></div><button class="outline" onclick="accept(false)">무시</button><button class="primary" onclick="accept(true)">할 일에 추가</button></div>`:''}`;
-if(page===1)html='<div class="flex"><h1>할 일</h1></div>'+tabs(['진행 중','오늘','예정','완료'])+list(tasks,task,t=>[!t[3],today(t),!t[3]&&t[2]!=='오늘'&&t[2]!=='미정',t[3]][filter]);
+if(page===1)html='<div class="flex"><h1>할 일</h1>'+(window.reader?'<button class="outline right" onclick="mix.saveLocal()">업무 저장</button><small>예시 포함</small>':'')+'</div>'+tabs(['진행 중','오늘','예정','완료'])+list(tasks,task,t=>[!t[3],today(t),!t[3]&&t[2]!=='오늘'&&t[2]!=='미정',t[3]][filter]);
 if(page===2)html=title('업무 분야와 작업 배경, 진행 상황을 확인해.')+tabs(window.reader?['전체 예시','OpenCode','ChatGPT','Obsidian']:['전체','OpenCode','ChatGPT','Obsidian'])+categoryBar()+heading('12월 28일 · 예시')+list(logs,log,l=>(category<0||category===l[2])&&(!filter||l[1]===['','OpenCode','ChatGPT','Obsidian'][filter]));
 if(page===3)html=title('팀 저장소의 변경 파일과 관련 커밋을 확인해.')+'<button class="outline" onclick="repos.form()">＋ 저장소 연결</button>'+repos.cards('팀 저장소')+heading('변경 검토 예시')+tabs(['전체','읽지 않음 '+count,'읽음'])+categoryBar()+list(updates,teamCard,u=>(category<0||category===u[1])&&(!filter||(filter===1?!u[7]:u[7])));
 
