@@ -1,38 +1,35 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-003",
+  "task_id": "HUB-004",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "fc19b0595338ac81f3bd974705612fa2dca53b3e",
-  "code_modified_at": "2026-12-28T06:45:03Z",
-  "title": "업무별 자료 연결과 로컬 보관",
-  "summary": "출처별 자료를 세부 업무 단위로 묶고 저장한 기록을 다시 연다.",
+  "source_commit": "efc042fb1184ae4969a88f2e578cd88931ff8f42",
+  "code_modified_at": "2026-12-28T06:53:42Z",
+  "title": "업무 자동 분류와 프로젝트별 자료 관리",
+  "summary": "자료 연결 시 세부 업무를 분류하고 시스템 태그를 표시한다.",
   "completed": [
-    "Git, 로컬, GPT, OpenCode, Obsidian 연결",
-    "DataStage Flow 비교와 사내 모델 전송 전 검토"
+    "두 기본 프로젝트와 추가 설정",
+    "메모 구역별 분류와 수동 이동",
+    "미분류 사내 모델 분류 및 프로젝트 탭"
   ],
   "decisions": [
-    "연결 자료는 사용자가 직접 선택하고 로컬에 저장",
-    "실제 수정 근거가 부족하면 버전 선택 보류"
+    "시스템 이름만으로 업무를 정하지 않음",
+    "미분류 자료 사이의 버전 비교 제외"
   ],
   "verified": [
     "Python 테스트 10개",
-    "Node 화면과 다섯 출처 저장 및 복원 테스트"
+    "Node 분류와 태그 및 저장 복원 테스트"
   ],
   "risks": [
     "저장한 대화 및 메모 사본은 로컬 평문 파일에 포함됨"
   ],
   "pending": [
-    "사내 환경의 실제 Flow 형식과 게이트웨이 응답 검증"
+    "실제 사내 게이트웨이와 브라우저 환경에서 검증"
   ],
   "sha256": {
-    "index.html": "394423bab71f6adec287f84dd9be907d082a91b17e05856c5634aa2f70814958",
-    "index.md": "20778bfa18cbbefbffd43f0c173071690df39957162d7552c684d36220276a12",
-    "hub.py": "40eda9d4a07600446bc5e258a6e898ec273e976d3fb94c6894943834980839bf",
-    "reader.js": "f42b803ad10b4bd65e76f4574248cf39a2ead4e2bcd62261ba75d5a1665e72e4",
-    "local_hub.py": "f836e9ee438a4c481ef45807a7aaf80cbcab0682b96bfea681a8a4ff6e5d410d",
-    "notes.py": "317af44fd277f3458c57f65d52cc212ec1c49924475255a491d42348a85c57ff",
-    "test_ui.cjs": "c30ea4861ab757c373735ed759bdbe7fcce47278e9e26a5ef222f09b868dce09",
-    "test_workspace.py": "2508036edd7bba5502867223c221fd8d750ca03129e1ef0f73b6034f8dde4a8a",
-    ".agent/index.md": "dc04dd5a71ed7ba8e2cacf6d945a867e3aa2939ff075f08e6654df80b30611b9"
+    "index.html": "b1b4b6bdd9224b694be5e1f08dfcedb3c3f078a85cfa07a82969f75620811509",
+    "index.md": "5b336678c9b2469e4f91dd68f193f03a75c1ed30f0d34bff241acfba3ba595d2",
+    "local_hub.py": "ed62023c872033eaeba649bec6c853e57bf9ff282d6549dcae37f9416444340f",
+    "test_ui.cjs": "36d93b8d24e69377c490674254f4c14edbbba224fd70130419f282f43c735ab4",
+    "test_workspace.py": "eb9bb2a4a38bd5135880faa6ffd82f06ef1bf9d0fb3cd399996e5d8c1ed00ac5"
   }
 }
