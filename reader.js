@@ -87,19 +87,20 @@ window.reader = (() => {
     $('.navfoot').textContent = 'OpenCode 로컬 조회 · 나머지는 예시';
     if (page === 7) {
       const row = $('article').querySelectorAll('.item')[1];
-      if (row) row.querySelector('.pill').textContent = 'Activity에서 조회';
+      if (row) row.querySelector('.pill').textContent = '활동 기록에서 조회';
     }
     if (!active()) return;
-    $('article').innerHTML = '<h1>Activity</h1><p class="lead">이 PC의 OpenCode 기록을 읽습니다. 다른 탭은 예시입니다.</p>'+
+    $('article').innerHTML = '<h1>활동 기록</h1><p class="lead">이 PC의 OpenCode 기록을 읽습니다. 다른 탭은 예시입니다.</p>'+
       tabs(['전체 예시','OpenCode','ChatGPT 예시','Obsidian 예시'])+'<div id="oc"></div>';
-    $('header .desktop').textContent = loaded ? '읽은 시각 '+loaded : '';
-    const btn = $('header .rightMobile');
-    btn.textContent = '세션 목록 갱신';
-    btn.onclick = () => load();
+    if (loaded) $('article .lead').textContent += ' 마지막 조회 '+loaded;
     if (sessions===null && !busy && !error) load();
     else show();
   }
   return {
+    refresh(){
+      if(busy) return toast('세션을 읽고 있어.');
+      load().then(()=>toast(error || 'OpenCode 세션 목록 갱신 완료 · 나머지는 예시'));
+    },
     mount, open:i=>load(sessions[i]), reload:()=>load(current),
     back(){if (!busy){current=null;messages=[];error='';show()}},
     turn(n){pos+=n;draw();$('#oc').scrollIntoView()},
