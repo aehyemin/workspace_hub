@@ -404,7 +404,7 @@ class Handler(BaseHTTPRequestHandler):
                         try:
                             raw=updater.repo_download(name,branch,self.server.windows_proxy)
                         except Exception as exc:
-                            raise ReaderError(updater.diagnostic(exc,"download")+" · ZIP 선택으로도 갱신할 수 있어.") from None
+                            raise ReaderError(updater.download_error(exc,self.server.windows_proxy)+" · ZIP 선택으로도 갱신할 수 있어.") from None
                         try:
                             rows=repo_snapshot(raw)
                         except ValueError:

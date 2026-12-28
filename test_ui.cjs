@@ -181,3 +181,18 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert.equal(reads,49);
  console.log('Context sync OK');
 })();
+
+(async()=>{
+ const nodes={}, get=s=>nodes[s]??={open:false};
+ let online=false;
+ const ui={document:{addEventListener(){}},$:get,toast(){},mix:{},page:8,
+   fetch:async()=>({ok:true,json:async()=>({build:1,connected:online,diagnostic:online?'':'HTTP 407'})})};
+ ui.window=ui;vm.createContext(ui);
+ vm.runInContext(fs.readFileSync('reader.js','utf8').split('if(!window.teamView)go(2);')[0],ui);
+ await ui.reader.checkUpdate();
+ assert(get('#updateIssue').textContent.includes('허브 업데이트 확인 실패'));
+ assert(get('#updateStatus').textContent.includes('HTTP 407'));
+ online=true;await ui.reader.checkUpdate(true);
+ assert.equal(get('#updateIssue').textContent,'');
+ console.log('Update status OK');
+})();

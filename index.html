@@ -102,7 +102,7 @@ form label:has(input[type=checkbox]) input{align-self:flex-start;margin-top:4px}
 form label+p.sub{margin-left:29px}
 form label+small{display:block;margin-top:-8px}
 form .flex input,.flex>input.grow{margin:0}
-#testStatus:empty,#updateStatus:empty{display:none}
+#testStatus:empty,#updateStatus:empty,#updateIssue:empty{display:none}
 form.panel>button,.panel form>button{margin-top:6px}
 #oc>.lead{margin:8px 0 18px}
 #ocSearch,#noteQuery{margin:20px 0}
@@ -432,7 +432,7 @@ const repos=(()=>{
       return `<section class="panel" style="overflow-wrap:anywhere"><div class="flex"><b class="green">${esc(r.area)}</b>${badge(esc(r.who))}<small class="right">${status}</small></div>
       <h3>${esc(r.repo)} ${r.folder?' / '+esc(r.folder):''}</h3>
       ${!compact&&window.reader&&!window.teamView?'<button class="outline" onclick="repos.toggle('+i+')">'+(approved.includes(key(r))?'GitHub 자동 조회 끄기':'공개 GitHub 자동 조회 켜기')+'</button>':''}
-      ${errors.has(key(r))?'<p role="alert">'+esc(errors.get(key(r)))+'</p>':''}
+      ${errors.has(key(r))?'<p role="alert">'+'저장소 조회 실패 · '+esc(r.repo)+' · '+esc(errors.get(key(r)))+'</p>':''}
       ${!compact&&r.files?`<details class="repo-files" ontoggle="if(this.open)repos.searchFiles(${i})"><summary>전체 파일 · ${r.files.size}개</summary><input type="search" placeholder="파일명 또는 경로 검색" aria-label="저장소 파일 검색" id="fileSearch${i}" oninput="repos.searchFiles(${i})"><div id="fileList${i}"></div></details>`:''}
       ${!compact&&!r.files?'<p class="sub">저장소의 첫 ZIP을 선택하면 전체 파일 목록이 보여. 다음 ZIP부터 변경 사항을 비교해.</p>':''}
       ${summary?'<p>'+esc(summary)+'</p>':''}
@@ -940,7 +940,7 @@ const mix=(()=>{
   }
   function view(){
     return `<h1>통합 맥락</h1><p class="lead">같은 업무의 기록을 연결하면 계획과 실행 결과를 한곳에서 볼 수 있어.</p>
-    ${window.reader&&!window.teamView?'<div class="soft"><b>자동 연결</b><p id="syncStatus" role="status">'+esc(reader.syncStatus?.()||'로컬 자료 확인 중…')+'</p><small>모든 로컬 대화와 등록한 저장소를 업무별로 묶어. 업무 저장 시 미분류 대화까지 팀에 공유돼.</small></div>':''}
+    ${window.reader&&!window.teamView?'<div class="soft"><b>자동 연결</b><p id="syncStatus" role="status">'+esc(reader.syncStatus?.()||'로컬 자료 확인 중…')+'</p><p class="sub" role="status" id="updateIssue">'+esc(reader.updateIssue?.()||'')+'</p><small>모든 로컬 대화와 등록한 저장소를 업무별로 묶어. 업무 저장 시 미분류 대화까지 팀에 공유돼.</small></div>':''}
     <div class="flex" style="margin:18px 0"><select class="grow" style="margin:0" aria-label="업무 선택" onchange="mix.choose(this.selectedIndex)">${groups.map((g,i)=>'<option '+(group===i?'selected':'')+'>'+esc(g.name)+' ('+g.items.length+')</option>').join('')}</select><button class="outline" onclick="mix.newGroup()">＋ 세부 업무</button></div>
     <div class="flex source-actions"><input type="file" id="gptFile" style="display:none" accept=".json,.zip" onchange="mix.addFile(this.files[0]);this.value=''"><button class="outline" onclick="$('#gptFile').click()">＋ GPT 기록</button><button class="outline" onclick="mix.pick(1)">＋ OpenCode 대화</button><button class="outline" onclick="mix.pick(3)">＋ Obsidian 메모</button><button class="outline" onclick="go(7)">＋ Git</button><button class="outline" onclick="mix.docs()">＋ 로컬 문서</button><button class="outline" onclick="go(11);filter=2;render()">＋ Flow</button></div>
     <div class="save-bar">${window.reader?'<button class="primary" onclick="mix.saveLocal()">업무 저장</button> <button class="outline" onclick="mix.reload()">최신 저장본 열기</button> <small>팀 공유 시 저장한 대화와 메모는 팀원 모두에게 보여.</small>':'미리보기에서는 새로고침하면 연결이 초기화돼.'}</div>

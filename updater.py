@@ -1,5 +1,6 @@
 """Host-only updater for one public repository or manually confirmed offline ZIPs."""
 import hashlib
+import http.client
 from io import BytesIO
 import json
 import os
@@ -99,8 +100,20 @@ def diagnostic(error, stage):
             return "RESET · 다운로드 중 연결 끊김"
         if isinstance(reason,ConnectionRefusedError):
             return "REFUSED · 다운로드 연결 거부"
-        if "407 Proxy Authentication Required" in str(reason):
+        # CONNECT failures often arrive wrapped in URLError(OSError(...)).
+        # A proxy may omit or localize the reason phrase.
+        tunnel=re.search(r"(?i)\btunnel connection failed:\s*([45]\d{2})\b",str(reason))
+        if (tunnel and tunnel[1]=="407") or re.search(
+                r"(?i)\b407(?:\s*(?:proxy\s*)?authentication\s*required|\s*$)",str(reason)):
             return "HTTP 407 · 사내 프록시 인증 필요"
+        if tunnel:
+            return f"PROXY HTTP {tunnel[1]} · 프록시에서 GitHub 연결을 거부했어."
+        if isinstance(reason,http.client.IncompleteRead):
+            return "INCOMPLETE · ZIP 전송이 끝나기 전에 연결이 끊겼어."
+        if isinstance(reason,http.client.BadStatusLine):
+            return "HTTP_REPLY · GitHub 또는 프록시 응답 형식을 확인해."
+        if isinstance(reason,PermissionError):
+            return "ACCESS · 다운로드 실행 권한과 사내망 정책을 확인해."
         specific={
             "system proxy":"PROXY_NONE · Windows가 이 주소에 사용할 프록시를 지정하지 않았어.",
             "windows proxy":"WINDOWS · Windows 호스트에서만 통합 인증을 사용할 수 있어.",
@@ -114,7 +127,14 @@ def diagnostic(error, stage):
             return "REDIRECT · 허용된 GitHub ZIP 주소 외의 경로로 이동 요청"
         if str(reason)=="ZIP too large":
             return "SIZE · ZIP 용량 제한 초과"
-        return "NETWORK · Python 다운로드 실패 · 사내망 접속 및 프록시 확인"
+        number=getattr(reason,"winerror",None) or getattr(reason,"errno",None)
+        hint={10051:"네트워크에 연결할 수 없어.",10065:"대상 서버에 연결할 경로가 없어.",
+              10053:"전송 중 연결이 중단됐어.",10054:"상대 서버가 연결을 끊었어.",
+              10060:"연결 시간이 초과됐어.",10061:"서버에서 연결을 거부했어.",
+              11001:"서버 이름을 찾지 못했어."}.get(number,"사내망과 프록시 설정을 확인해.")
+        label=type(reason).__name__ if isinstance(reason,Exception) else "NETWORK"
+        code=str(number) if isinstance(number,int) else ""
+        return "NETWORK · "+" ".join(filter(None,[label,code]))+" · "+hint
     if isinstance(error,SyntaxError):
         return "PYTHON · 배포 코드와 현재 Python 버전 확인 필요"
     if isinstance(error,KeyError):
@@ -317,6 +337,14 @@ def download():
     return raw
 
 
+def download_error(error,proxy):
+    message=diagnostic(error,"download")
+    if message.startswith("HTTP 407"):
+        message+=(" · Windows 로그인 인증도 거부됨. 사내 IT에 프록시 인증 방식 확인"
+                  if proxy else " · 회사에서 관리하는 프록시라면 설정에서 Windows 프록시 인증을 켜고 저장해.")
+    return message
+
+
 def check(server,app,online):
     server.pending=None
     info,current,data=scan(app,server.workspace)
@@ -336,10 +364,8 @@ def check(server,app,online):
                     stamp=secrets.token_hex(32),digest=sha(raw))
                 server.pending=(info,current,package)
         except Exception as error:
-            message=diagnostic(error,stage)
-            if message.startswith("HTTP 407"):
-                message+=(" · Windows 로그인 인증도 거부됨. 사내 IT에 프록시 인증 방식 확인"
-                          if getattr(server,"windows_proxy",False) else " · 설정에서 Windows 프록시 인증을 켜고 저장해.")
+            message=(download_error(error,getattr(server,"windows_proxy",False))
+                     if stage=="download" else diagnostic(error,stage))
             info.update(connected=False,diagnostic=message)
     return info
 

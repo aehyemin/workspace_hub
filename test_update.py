@@ -154,3 +154,23 @@ class UpdateTests(TestCase):
             with self.assertRaises(Exception) as caught:
                 updater.windows_result(status,b'')
             self.assertTrue(updater.diagnostic(caught.exception,'download').startswith(code))
+
+    def test_download_details(self):
+        from urllib.error import URLError
+        from http.client import IncompleteRead
+        for reason,expected in [
+            (OSError("Tunnel connection failed: 407 AuthenticationRequired"),"HTTP 407"),
+            (OSError("Tunnel connection failed: 407"),"HTTP 407"),
+            (OSError("Tunnel connection failed: 403 private-name"),"PROXY HTTP 403"),
+            (OSError(10051,"private-name"),"NETWORK · OSError 10051"),
+            (IncompleteRead(b"private-name"),"INCOMPLETE"),
+        ]:
+            with self.subTest(expected=expected):
+                msg=updater.download_error(URLError(reason),False)
+                self.assertTrue(msg.startswith(expected),msg)
+                self.assertNotIn("private-name",msg)
+        with mock.patch("updater.download",side_effect=URLError(OSError("Tunnel connection failed: 407"))):
+            result=updater.check(self.server,self.app,True)
+            self.assertIn("Windows 프록시 인증",result["diagnostic"])
+            self.assertFalse(result["connected"])
+            self.assertEqual(self.data.read_text(),"preserve")

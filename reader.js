@@ -115,6 +115,12 @@ window.reader = (() => {
     draw();
   }
 
+  let updateIssue='';
+  function setIssue(value){
+    updateIssue=value;
+    const node=$('#updateIssue');
+    if(node)node.textContent=value;
+  }
   let lastCheck="",config=null,checking=false,formDirty=false,offer=null;
   document.addEventListener('input',e=>{
     if(page===7||e.target?.matches?.('textarea'))formDirty=true
@@ -130,14 +136,17 @@ window.reader = (() => {
       offer=r;
       const status=$('#updateStatus');
       const details=[r.diagnostic,...new Set(r.localErrors||[])].filter(Boolean);
-      const summary=[r.connected?'GitHub 연결됨':'','설치 버전 '+r.build,
+      const mode=config?.windowsProxy?'Windows 프록시':'Python';
+      setIssue(r.connected===false?'허브 업데이트 확인 실패 · '+mode+' · '+r.diagnostic+' · 기존 버전 유지':r.connected?'':updateIssue);
+      const summary=[r.connected?'GitHub 연결됨 · '+mode:r.connected===false?mode:'','설치 버전 '+r.build,
         r.localBuild?'로컬 ZIP 검증 성공 · '+r.localBuild:'',
-        r.next?'새 버전 '+r.next:r.connected===false?'온라인 버전 확인 불가':'새 버전 없음',
+        r.next?'새 버전 '+r.next:r.connected===false?'온라인 버전 확인 불가':r.connected?'새 버전 없음':'로컬 ZIP만 확인',
         ...details].filter(Boolean).join(' · ');
       lastCheck=summary;
       if(status)status.textContent=summary;
       if(!r.next){
-        if(!background&&(manual||r.skipped||r.connected===false))toast(details[0]||summary);
+        if(!background&&(manual||r.skipped||r.connected===false))
+          toast(r.connected===false?'허브 업데이트 확인 실패 · 설정에서 원인 확인':'허브 업데이트 · '+(details[0]||summary));
         return
       }
       if(!manual&&config?.autoUpdate&&r.online&&!blocked(r)){
@@ -152,7 +161,12 @@ window.reader = (() => {
         (r.modified.length?'<p>직접 수정한 파일도 백업 후 교체돼.</p><pre>'+esc(r.modified.join(' · '))+'</pre>':'')+
         '<small>ZIP SHA-256</small><pre>'+esc(r.digest)+'</pre><p>신뢰하는 배포본만 적용해. 파일 일치 여부만 검사하며 배포자 서명은 확인하지 않아.</p>'+
         (r.sharing?'<p>팀 공유를 중지한 뒤 업데이트를 다시 확인해.</p>':'<p>저장하지 않은 변경은 사라져. 업무를 먼저 저장해.</p><button class="primary" onclick="reader.install(this)">백업 후 적용하고 재시작</button>'))
-    }catch(e){if(!background)toast(e.message)}finally{checking=false}
+    }catch(e){
+      lastCheck='허브 업데이트 · '+e.message;
+      setIssue(lastCheck);
+      const node=$('#updateStatus');if(node)node.textContent=lastCheck;
+      if(!background)toast(lastCheck)
+    }finally{checking=false}
   }
   async function applyUpdate(r){
     const result=await input('/update',JSON.stringify({stamp:r.stamp}));
@@ -261,7 +275,7 @@ window.reader = (() => {
       syncStatus(parts.join(' / ')+' · '+new Date().toLocaleTimeString('ko-KR'));
       const editing=document.activeElement?.matches?.('input,textarea,select,[contenteditable]')||$('dialog').open;
       if(!editing&&!(page===7&&formDirty)&&(manual||changed||git||full&&[3,7,8].includes(page)))render();
-      if(manual)toast(summary)
+      if(manual)toast(summary+(updateIssue?' · 허브 업데이트 오류는 설정에서 확인':''))
     }catch(e){syncStatus('자동 연결 확인 필요 · '+e.message)}
     finally{syncing=false}
   }
@@ -295,7 +309,7 @@ window.reader = (() => {
     else show();
   }
   return {
-    input,setup,sync,syncStatus:()=>summary,isSyncing:()=>syncing,checkUpdate,install,panel,configure,team,probe,test,connect(){if(current&&!error&&!busy)mix.attachSession(current,messages)},
+    input,setup,sync,updateIssue:()=>updateIssue,syncStatus:()=>summary,isSyncing:()=>syncing,checkUpdate,install,panel,configure,team,probe,test,connect(){if(current&&!error&&!busy)mix.attachSession(current,messages)},
     refresh(){
       if(window.teamView)return mix.reload();
       checkUpdate();
