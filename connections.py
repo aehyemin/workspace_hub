@@ -8,6 +8,7 @@ import secrets
 import ssl
 import tempfile
 import threading
+import time
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 import local_hub
@@ -52,7 +53,8 @@ def settings(server):
                 vault=str(server.vault or ""),url=server.config["url"],model=server.config["model"],
                 ca=server.config["ca"],hasKey=bool(server.config["token"]),
                 persistent=key_store.AVAILABLE,savedKey=server.saved_key,keyWarning=server.key_warning,
-                team=t.origin if t else "")
+                team=t.origin if t else "",teamUntil=t.until if t else 0,
+                teamScope=", ".join(sorted(map(str,t.peers))) if t else "")
 
 
 def configure(server, values, app, persist=True):
@@ -173,6 +175,8 @@ class Shared(ThreadingHTTPServer):
     def get_request(self):
         sock,addr = super().get_request()
         sock.settimeout(25)
+        if self.tls is None:
+            return sock,addr
         return self.tls.wrap_socket(sock,server_side=True,do_handshake_on_connect=False),addr
 
 
@@ -234,24 +238,48 @@ def probe(server, values):
     return dict(url="http://"+p.host+p.route,scope=", ".join(sorted(map(str, peers))))
 
 
+def stop_team(server, expected=None):
+    with server.lock:
+        t=server.team
+        if t is None or (expected is not None and t is not expected):
+            return
+        server.team=None
+        if t.timer is not None:
+            t.timer.cancel()
+        t.password=secrets.token_urlsafe(32)
+        t.shutdown()
+        t.server_close()
+
+
 def team(server, values, handler):
-    stop_probe(server)
     if values.get("stop"):
-        if server.team:
-            t,server.team = server.team,None
-            t.password = secrets.token_urlsafe(32)
-            t.shutdown()
-            t.server_close()
+        stop_probe(server)
+        stop_team(server)
         return {}
     if server.team:
-        raise ValueError("already running")
+        raise TeamError("기존 팀 공유를 먼저 중지해.")
     (ip,port), peers = endpoint(values)
-    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    tls.minimum_version=ssl.TLSVersion.TLSv1_2
-    try:
-        tls.load_cert_chain(path(values["cert"],False),path(values["key"],False),password=lambda:"")
-    except (ValueError, KeyError, OSError):
-        raise TeamError("서버 인증서와 일치하는 개인 키의 PEM 파일 경로를 확인해.") from None
+    protocol=values.get("protocol","https")
+    minutes=0
+    if protocol=="http":
+        if str(values.get("minutes","30")) not in ("30","120","0"):
+            raise TeamError("공유 시간을 확인해.")
+        minutes=int(values.get("minutes",30))
+        if values.get("preview") is True:
+            return dict(scope=", ".join(sorted(map(str,peers))),team=f"http://{ip}:{port}")
+        if values.get("acknowledge") is not True:
+            raise TeamError("HTTP 공유 시 전송되는 정보를 확인해.")
+        tls=None
+    elif protocol=="https":
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.minimum_version=ssl.TLSVersion.TLSv1_2
+        try:
+            tls.load_cert_chain(path(values["cert"],False),path(values["key"],False),password=lambda:"")
+        except (ValueError, KeyError, OSError):
+            raise TeamError("서버 인증서와 일치하는 개인 키의 PEM 파일 경로를 확인해.") from None
+    else:
+        raise TeamError("HTTP 또는 HTTPS를 선택해.")
+    stop_probe(server)
     try:
         t=Shared((ip,port),handler)
     except OSError:
@@ -259,21 +287,35 @@ def team(server, values, handler):
     t.peers=peers
     t.tls,t.owner,t.lock=tls,server,server.lock
     t.host=f"{ip}:{port}"
-    t.origin="https://"+t.host
-    t.password=secrets.token_urlsafe(24)
+    t.origin=protocol+"://"+t.host
+    t.password=secrets.token_urlsafe(24) if tls else None
     t.key=secrets.token_urlsafe(32)
     t.workspace=server.workspace
+    t.until=int(time.time()*1000)+minutes*60000 if minutes else 0
+    t.timer=None
     server.team=t
-    threading.Thread(target=t.serve_forever,daemon=True).start()
-    return dict(team=t.origin,password=t.password,scope=", ".join(sorted(map(str, peers))))
+    threading.Thread(target=t.serve_forever,args=(0.1,),daemon=True).start()
+    if minutes:
+        t.timer=threading.Timer(minutes*60,stop_team,args=(server,t))
+        t.timer.daemon=True
+        t.timer.start()
+    response=dict(team=t.origin,until=t.until,scope=", ".join(sorted(map(str, peers))))
+    if tls:
+        response["password"]=t.password
+    return response
 
 
 def authorized(handler):
     t=handler.server
     if not hasattr(t,"owner"):
         return True
+    if t.owner.team is not t or (t.until and time.time()*1000>=t.until):
+        handler.send_error(403)
+        return False
+    if t.tls is None:
+        return True
     auth=b"Basic "+base64.b64encode(("team:"+t.password).encode())
-    if t.owner.team is t and secrets.compare_digest(auth,handler.headers.get("Authorization","").encode()):
+    if secrets.compare_digest(auth,handler.headers.get("Authorization","").encode()):
         return True
     handler.send_response(401)
     handler.send_header("WWW-Authenticate",'Basic realm="Workspace Hub"')

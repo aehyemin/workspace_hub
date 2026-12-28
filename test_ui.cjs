@@ -232,3 +232,33 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert.equal(requests[3].entries[0].name,'DataStage / 페이징');
  console.log('Manual refresh and classification OK');
 })();
+
+// HTTP is explicit. Preview the scope before starting, without sending TLS paths.
+(async()=>{
+ let ok=false,started=0;
+ const requests=[];
+ const ui={page:7,document:{addEventListener(){}},$:()=>({}),mix:{},render(){},esc:String,
+   clearTimeout(){},toast(s){throw Error(s)},modal(){},confirm(msg){assert(msg.includes('10.1.2.0/24'));return ok},
+   FormData:class{constructor(form){return Object.entries(form.values)}},
+   fetch:async(url,opts)=>({ok:true,json:async()=>{
+     if(url==='/settings')return {};
+     assert.equal(url,'/team');
+     const v=JSON.parse(opts.body);
+     requests.push(v);
+     if(!v.preview){assert.equal(v.acknowledge,true);started++}
+     return {team:'http://10.1.2.3:8443',scope:'10.1.2.0/24',until:0}
+   }})};
+ ui.window=ui;vm.createContext(ui);
+ vm.runInContext(fs.readFileSync('reader.js','utf8').split('if(!window.teamView)go(2);')[0],ui);
+ await ui.reader.setup();
+ assert(ui.reader.panel().includes('HTTP · 로그인 없이 바로 접속'));
+ const cert={},http={},form={elements:{protocol:{value:'http'}},querySelector:s=>s==='[data-cert]'?cert:http,
+  values:{protocol:'http',ip:'10.1.2.3',port:'8443',minutes:'0',key:'do-not-send',cert:'do-not-send'}};
+ ui.reader.protocol(form);
+ assert(cert.hidden&&!http.hidden);
+ await ui.reader.team(form);assert.equal(started,0);
+ ok=true;await ui.reader.team(form);assert.equal(started,1);
+ assert(!JSON.stringify(requests).includes('do-not-send'));
+ assert(ui.reader.panel().includes('암호화 없이 공유 중'));
+ console.log('HTTP sharing UI OK');
+})();

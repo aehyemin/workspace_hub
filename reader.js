@@ -201,11 +201,13 @@ window.reader = (() => {
       '<label><input type="checkbox" style="width:auto" name="autoUpdate" '+(c.autoUpdate?'checked':'')+'> GitHub에서 새 버전 다운로드 후 자동 재시작</label><p class="sub">호스트 탭에서 시작할 때, 10분마다, 전체 새로고침 때 공개 저장소 aehyemin/workspace_hub의 main ZIP을 확인해. 팀 공유 중이거나 저장하지 않은 작업이 있으면 적용을 보류해.</p>'+
       '<p class="sub">적용하면 화면을 다시 열어. 업무 변경은 먼저 저장해. 폴더 변경 시 기존 파일을 이동하지 않아.</p><button class="primary">설정 저장 후 다시 열기</button> <button type="button" class="outline" onclick="reader.test()">저장된 모델 연결 확인</button><p id="testStatus"></p></form>'+
       '<section class="panel"><h2>Workspace Hub 업데이트</h2><p>직접 다운로드가 막혀 있으면 workspace_hub-main.zip을 아래 폴더에 넣고 전체 새로고침을 눌러.</p><pre>'+esc(c.workspace+'/Updates')+'</pre><p id="updateStatus" role="status">'+esc(lastCheck)+'</p><button class="outline" onclick="reader.checkUpdate(true)">GitHub 연결 및 업데이트 확인</button></section>'+
-      '<section class="panel"><h2>팀 접속</h2><p>공유를 켜면 로그인한 팀원 모두가 저장한 대화·메모 사본과 모든 업무를 보고 편집할 수 있어. 연결하지 않은 원본은 공유하지 않아.</p>'+
-      (c.team?'<p>'+esc(c.team)+'</p><button class="outline" onclick="reader.team(null)">공유 중지</button>':
+      '<section class="panel"><h2>팀 접속</h2><p>접속한 사람은 모두 저장한 대화·메모 사본과 모든 업무를 보고 편집할 수 있어. 연결하지 않은 원본은 공유하지 않아.</p>'+
+      (c.team?'<div id="teamActive">'+teamInfo()+'<button class="outline" onclick="reader.team(null)">공유 중지</button></div>':
       '<form onsubmit="event.preventDefault();reader.team(this)">'+input('이 노트북의 고정 IPv4','ip','노트북에 할당된 주소')+'<p class="sub">기본 허용 범위는 이 IP와 같은 /24 대역이야. 예를 들어 10.1.2.3이면 10.1.2.0/24가 허용돼.</p><details><summary>사내 대역 직접 설정 · 선택</summary>'+input('허용 대역 전체 · 쉼표로 구분','peers','10.1.2.0/24, 10.2.3.0/24')+'<small>입력한 대역으로 기본 범위를 교체해. 사내에서 확인된 대역만 입력해.</small></details>'+input('포트','port','','8443','number')+
       '<button type="button" class="outline" onclick="reader.probe(this.form)">3분 연결 테스트</button><p class="sub">인증서 없이 접속만 시험해. 업무 자료와 로그인 화면은 열리지 않아.</p><div id="probeResult" role="status"></div>'+
-      input('이 IP가 포함된 인증서 경로 · PEM','cert')+input('서버 개인 키 경로 · PEM','key')+'<button class="primary">팀 공유 시작</button></form>')+'</section>'
+      '<label>접속 방식<select name="protocol" onchange="reader.protocol(this.form)"><option value="https">HTTPS · 인증서 사용</option><option value="http">HTTP · 로그인 없이 바로 접속</option></select></label>'+
+      '<div data-cert>'+input('이 IP가 포함된 인증서 경로 · PEM','cert')+input('서버 개인 키 경로 · PEM','key')+'</div>'+
+      '<div data-http hidden><p class="soft"><b>암호화되지 않는 연결</b><br>허용 대역에서는 누구나 로그인 없이 저장된 대화·메모와 모든 업무를 보고 편집할 수 있어. 전송 내용도 암호화되지 않아.</p><label>공유 시간<select name="minutes"><option value="30">30분</option><option value="120">2시간</option><option value="0">직접 중지할 때까지</option></select></label></div>'+'<button class="primary">팀 공유 시작</button></form>')+'</section>'
   }
   async function configure(form){
     if(running)return toast('통합 맥락에서 분석을 중지한 후 설정을 변경해.');
@@ -223,11 +225,48 @@ window.reader = (() => {
       box.innerHTML='<p>허용 대역 · '+esc(r.scope)+'</p><p>팀원 PC에서 아래 주소를 3분 안에 열어. 연결 성공 문구가 뜨면 테스트 종료를 눌러.</p><pre>'+esc(r.url)+'</pre><button type="button" class="outline" onclick="reader.probe(null)">테스트 종료</button>';
     }catch(e){box.textContent=e.message}
   }
+  function protocol(form){
+    const plain=form.elements.protocol.value==='http';
+    form.querySelector('[data-cert]').hidden=plain;
+    form.querySelector('[data-http]').hidden=!plain;
+  }
+  function teamInfo(){
+    const c=config;
+    return '<p><b>'+esc(c.team)+'</b></p><p>허용 대역 · '+esc(c.teamScope)+'</p>'+
+      (c.team.startsWith('http://')?'<p><b>HTTP · 로그인과 암호화 없이 공유 중</b> · '+(c.teamUntil?esc(new Date(c.teamUntil).toLocaleString('ko-KR'))+' 종료':'직접 중지할 때까지')+'</p>':'');
+  }
+  let expiry;
+  function watchTeam(){
+    clearTimeout(expiry);
+    if(!config?.teamUntil)return;
+    expiry=setTimeout(async()=>{
+      try{
+        const c=await input('/settings','');
+        Object.assign(config,{team:c.team,teamScope:c.teamScope,teamUntil:c.teamUntil});
+        if(c.team){watchTeam();return}
+        if(page===7&&!formDirty)render();
+        else if(page===7){
+          const box=$('#teamActive');if(box)box.innerHTML='<p>공유가 종료됐어. 설정을 다시 열어.</p>';
+        }else mountFooter();
+        toast('HTTP 팀 공유가 종료됐어.');
+      }catch{toast('설정에서 팀 공유 상태를 확인해.')}
+    },Math.max(1000,config.teamUntil-Date.now()+500));
+  }
   async function team(form){
     try{
-      const r=await input('/team',JSON.stringify(form?Object.fromEntries(new FormData(form)):{stop:true}));
-      config.team=r.team||'';render();
-      if(r.team)modal('팀 접속 정보','<p>주소 · '+esc(r.team)+'</p><p>허용 대역 · '+esc(r.scope)+'</p><p>사용자 이름 · team</p><p>임시 비밀번호 · <code>'+esc(r.password)+'</code></p><small>승인된 팀원에게만 전달해. 닫으면 비밀번호를 다시 볼 수 없어. 공유를 껐다 켜면 변경돼.</small>');
+      const values=form?Object.fromEntries(new FormData(form)):{stop:true};
+      if(values.protocol==='http'){
+        delete values.cert;delete values.key;
+        const preview=await input('/team',JSON.stringify({...values,preview:true}));
+        const duration=values.minutes==='0'?'직접 중지할 때까지':values.minutes+'분';
+        if(!confirm('HTTP 팀 공유 · '+duration+'\n'+preview.team+'\n허용 대역 · '+preview.scope+
+          '\n\n허용 대역에서는 누구나 로그인 없이 저장된 모든 업무·대화·메모를 보고 편집할 수 있어. 암호화되지 않아 전송 내용을 가로채거나 바꿀 수 있어.\n\n사내에서 허용한 환경과 자료로 공유를 시작할까?'))return;
+        values.acknowledge=true;
+      }
+      const r=await input('/team',JSON.stringify(values));
+      Object.assign(config,{team:r.team||'',teamScope:r.scope||'',teamUntil:r.until||0});
+      watchTeam();render();
+      if(r.team)modal('팀 접속 정보',teamInfo()+(r.password?'<p>사용자 이름 · team</p><p>임시 비밀번호 · <code>'+esc(r.password)+'</code></p><small>승인된 팀원에게만 전달해. 닫으면 비밀번호를 다시 볼 수 없어. 공유를 껐다 켜면 변경돼.</small>':'<p>팀원은 위 주소를 열면 바로 접속돼. 별도 로그인은 없어.</p>'));
       else toast('팀 공유를 중지했어.')
     }catch(e){toast(e.message)}
   }
@@ -354,11 +393,16 @@ window.reader = (() => {
       setInterval(()=>sync(++tick%5===0),120000);
     }
     if(!config)return;
+    if(config.teamUntil)watchTeam();
     try{if(active()&&!current&&!busy&&!error&&sessions?.length===0)draw();if(config.vault)await mix.scan(config.vault);if(page===7)render();
       if(config.autoUpdate){checkUpdate(false,true);setInterval(()=>checkUpdate(false,true),600000)}}catch(e){toast(e.message)}
   }
+  function mountFooter(){
+    const plain=window.teamView?window.location?.protocol==='http:':config?.team?.startsWith('http://');
+    $('.navfoot').textContent = plain?'HTTP 공유 · 로그인 없음':window.teamView?'팀 공유 · 예시 포함':config?.team?'팀 공유 중':'로컬 조회 · 예시 포함';
+  }
   function mount() {
-    $('.navfoot').textContent = window.teamView?'팀 공유 · 예시 포함':config?.team?'팀 공유 중':'로컬 조회 · 예시 포함';
+    mountFooter();
     if(page===2&&filter&&(window.teamView||filter===2)){
       $('article').innerHTML='<h1>활동 기록</h1>'+tabs(['전체 예시','OpenCode','ChatGPT','Obsidian'])+
         (filter===1?'<p class="soft">팀 화면에는 업무에 연결하고 저장한 대화만 보여. 전체 세션은 허브를 실행한 PC에서 run.bat이 연 로컬 주소로 확인해.</p>':'')+mix.sharedActivity(filter);return
@@ -377,7 +421,7 @@ window.reader = (() => {
     else show();
   }
   return {
-    input,setup,sync,updateIssue:()=>updateIssue,syncStatus:()=>summary,isSyncing:()=>syncing,checkUpdate,install,panel,configure,team,probe,test,connect(){if(current&&!error&&!busy)mix.attachSession(current,messages)},
+    input,setup,sync,updateIssue:()=>updateIssue,syncStatus:()=>summary,isSyncing:()=>syncing,checkUpdate,install,panel,configure,team,protocol,probe,test,connect(){if(current&&!error&&!busy)mix.attachSession(current,messages)},
     refresh(){
       if(window.teamView)return mix.reload();
       if(running)return toast('사내 모델 분석 중 · 통합 맥락에서 진행 상황을 확인해.');

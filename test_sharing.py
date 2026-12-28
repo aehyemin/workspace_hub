@@ -90,6 +90,58 @@ class Sharing(TestCase):
         connections.stop_probe(self.server,p)
         self.assertIsNone(self.server.probe)
 
+    def test_http_team(self):
+        values=dict(ip="10.0.0.20",port=8443,protocol="http")
+        info=connections.team(self.server,dict(values,preview=True),hub.Handler)
+        self.assertEqual(info,dict(team="http://10.0.0.20:8443",scope="10.0.0.0/24"))
+        self.assertIsNone(self.server.team)
+        for bad in (values,dict(values,protocol="ftp"),dict(values,minutes=-1,acknowledge=True)):
+            with self.assertRaises(connections.TeamError):
+                connections.team(self.server,bad,hub.Handler)
+        local_hub.state(self.state,self.payload())
+        real=connections.Shared
+        def start(minutes):
+            with mock.patch("connections.Shared",side_effect=lambda addr,h:real(("127.0.0.1",0),h)):
+                return connections.team(self.server,dict(values,acknowledge=True,minutes=minutes),hub.Handler)
+        reply=start(30)
+        self.addCleanup(connections.stop_team,self.server)
+        t=self.server.team
+        self.assertIsNone(t.tls)
+        self.assertEqual(t.timer.interval,1800)
+        self.assertEqual(connections.settings(self.server)["teamUntil"],reply["until"])
+        self.assertTrue(t.verify_request(None,("10.0.0.21",1)))
+        self.assertFalse(t.verify_request(None,("10.0.1.21",1)))
+        t.peers={connections.ipaddress.IPv4Network("127.0.0.1/32")}
+        def request(path,body=b"",origin=t.origin):
+            client=http.client.HTTPConnection("127.0.0.1",t.server_port,timeout=3)
+            headers={"Host":t.host,"Origin":origin,"X-Hub-Key":t.key}
+            client.request("GET" if path in ["/","/reader.js"] else "POST",path,body,headers)
+            r=client.getresponse()
+            data=r.read()
+            client.close()
+            return r.status,data
+        self.assertNotIn("password",reply)
+        self.assertIsNone(t.password)
+        self.assertEqual(request("/")[0],200)
+        self.assertIn(b"window.teamView=true",request("/reader.js")[1])
+        self.assertEqual(request("/state",origin="http://unrelated.invalid")[0],403)
+        for route in ("/team","/settings","/desktop-sessions","/auto-analysis","/notes","/analyze","/update"):
+            self.assertEqual(request(route)[0],403)
+        self.group["memo"]="공유 테스트"
+        self.assertEqual(request("/state",self.payload())[0],200)
+        self.assertEqual(json.loads(request("/state")[1])["data"]["groups"][1]["memo"],"공유 테스트")
+        t.until=1
+        self.assertEqual(request("/state")[0],403)
+        t.timer.function(*t.timer.args)
+        self.assertIsNone(self.server.team)
+        new=start(0)
+        self.assertNotIn("password",new)
+        self.assertEqual(new["until"],0)
+        connections.stop_team(self.server,t)
+        self.assertIsNotNone(self.server.team)
+        connections.team(self.server,{"stop":True},hub.Handler)
+        self.assertIsNone(self.server.team)
+
     def test_memory(self):
         result=local_hub.state(self.state,self.payload())
         folder=Path(result["handoffs"]["1"]["path"])
