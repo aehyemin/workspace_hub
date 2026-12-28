@@ -98,7 +98,7 @@ window.reader = (() => {
     draw();
   }
 
-  let config=null,checking=false,formDirty=false,offer=null;
+  let lastCheck="",config=null,checking=false,formDirty=false,offer=null;
   document.addEventListener('input',e=>{
     if(page===7||e.target?.matches?.('textarea'))formDirty=true
   });
@@ -112,10 +112,15 @@ window.reader = (() => {
       const r=await input(manual?'/check-github':'/update','');
       offer=r;
       const status=$('#updateStatus');
-      const summary=(r.connected===false?'GitHub 연결 또는 ZIP 검증 실패 · 로컬 확인 · ':r.connected?'GitHub 연결됨 · ':'')+'설치 버전 '+r.build+' · '+(r.next?'새 버전 '+r.next:'새 버전 없음')+(r.skipped?' · 확인 불가 ZIP '+r.skipped+'개':'');
+      const details=[r.diagnostic,...new Set(r.localErrors||[])].filter(Boolean);
+      const summary=[r.connected?'GitHub 연결됨':'','설치 버전 '+r.build,
+        r.localBuild?'로컬 ZIP 검증 성공 · '+r.localBuild:'',
+        r.next?'새 버전 '+r.next:r.connected===false?'온라인 버전 확인 불가':'새 버전 없음',
+        ...details].filter(Boolean).join(' · ');
+      lastCheck=summary;
       if(status)status.textContent=summary;
       if(!r.next){
-        if(!background&&(manual||r.skipped||r.connected===false))toast(summary);
+        if(!background&&(manual||r.skipped||r.connected===false))toast(details[0]||summary);
         return
       }
       if(!manual&&config?.autoUpdate&&r.online&&!blocked(r)){
@@ -157,7 +162,7 @@ window.reader = (() => {
       input('사내 CA 인증서 경로 · 선택','ca')+
       '<h2>Workspace Hub 자동 업데이트</h2><label><input type="checkbox" style="width:auto" name="autoUpdate" '+(c.autoUpdate?'checked':'')+'> GitHub에서 새 버전 다운로드 후 자동 재시작</label><p class="sub">호스트 탭에서 시작할 때, 10분마다, 전체 새로고침 때 공개 저장소 aehyemin/workspace_hub의 main ZIP을 확인해. 팀 공유 중이거나 저장하지 않은 작업이 있으면 적용을 보류해.</p>'+
       '<p class="sub">적용하면 화면을 다시 열어. 업무 변경은 먼저 저장해. 폴더 변경 시 기존 파일을 이동하지 않아.</p><button class="primary">설정 저장 후 다시 열기</button> <button type="button" class="outline" onclick="reader.test()">저장된 모델 연결 확인</button><p id="testStatus"></p></form>'+
-      '<section class="panel"><h2>Workspace Hub 업데이트</h2><p>직접 다운로드가 막혀 있으면 workspace_hub-main.zip을 아래 폴더에 넣고 전체 새로고침을 눌러.</p><pre>'+esc(c.workspace+'/Updates')+'</pre><p id="updateStatus"></p><button class="outline" onclick="reader.checkUpdate(true)">GitHub 연결 및 업데이트 확인</button></section>'+
+      '<section class="panel"><h2>Workspace Hub 업데이트</h2><p>직접 다운로드가 막혀 있으면 workspace_hub-main.zip을 아래 폴더에 넣고 전체 새로고침을 눌러.</p><pre>'+esc(c.workspace+'/Updates')+'</pre><p id="updateStatus" role="status">'+esc(lastCheck)+'</p><button class="outline" onclick="reader.checkUpdate(true)">GitHub 연결 및 업데이트 확인</button></section>'+
       '<section class="panel"><h2>팀 접속</h2><p>공유를 켜면 로그인한 팀원 모두가 저장한 대화·메모 사본과 모든 업무를 보고 편집할 수 있어. 연결하지 않은 원본은 공유하지 않아.</p>'+
       (c.team?'<p>'+esc(c.team)+'</p><button class="outline" onclick="reader.team(null)">공유 중지</button>':
       '<form onsubmit="event.preventDefault();reader.team(this)">'+input('사내 고정 IPv4','ip','10.x.x.x')+input('포트','port','','8443','number')+input('이 IP가 포함된 인증서 경로 · PEM','cert')+input('서버 개인 키 경로 · PEM','key')+'<button class="primary">팀 공유 시작</button></form>')+'</section>'

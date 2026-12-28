@@ -105,3 +105,35 @@ class UpdateTests(TestCase):
             connections.init(self.server)
             connections.restore(self.server,self.app)
             self.assertFalse(self.server.config['token'])
+
+    def test_online_diagnostics_do_not_expose_addresses(self):
+        from urllib.error import HTTPError, URLError
+        from ssl import SSLCertVerificationError
+        from socket import gaierror
+        cases = [
+            (HTTPError('https://private.invalid',407,'private',{},None),'HTTP 407'),
+            (URLError(SSLCertVerificationError('private')),'TLS_CERT'),
+            (URLError(gaierror('private')),'DNS'),
+            (TimeoutError('private'),'TIMEOUT'),
+            (ValueError('redirect'),'REDIRECT')
+        ]
+        for exc,code in cases:
+            with self.subTest(code=code), mock.patch('updater.download',side_effect=exc):
+                r=updater.check(self.server,self.app,True)
+                self.assertTrue(r['diagnostic'].startswith(code))
+                self.assertNotIn('private',r['diagnostic'])
+                self.assertFalse(r['connected'])
+
+    def test_online_error_does_not_hide_local_check(self):
+        (self.work/'Updates'/'workspace_hub-main.zip').write_bytes(archive(release(2)))
+        with mock.patch('updater.download',return_value=b'<!doctype html>private'):
+            r=updater.check(self.server,self.app,True)
+            self.assertEqual(r['localBuild'],2)
+            self.assertFalse(r['online'])
+            self.assertTrue(r['diagnostic'].startswith('HTML'))
+        broken=release(2)
+        broken['reader.js']=b'other'
+        (self.work/'Updates'/'workspace_hub-main.zip').write_bytes(archive(broken))
+        r=updater.check(self.server,self.app,False)
+        self.assertTrue(r['localErrors'][0].startswith('HASH'))
+        self.assertNotIn('next',r)

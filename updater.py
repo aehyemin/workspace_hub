@@ -8,6 +8,9 @@ import re
 import secrets
 import tempfile
 import urllib.request
+import urllib.error
+import ssl
+import socket
 from urllib.parse import urlsplit
 from zipfile import ZipFile, BadZipFile
 from notes import local_file
@@ -34,6 +37,8 @@ def manifest(raw):
 
 
 def unpack(raw):
+    if raw.lstrip()[:1]==b"<":
+        raise ValueError("html")
     with ZipFile(BytesIO(raw)) as z:
         entries=z.infolist()
         if len(entries)>300 or len(set(z.namelist()))!=len(entries):
@@ -71,6 +76,56 @@ def snapshot(app):
     return result
 
 
+def diagnostic(error, stage):
+    """Only return fixed labels and numeric status codes, never URLs or headers."""
+    if stage=="download":
+        if isinstance(error,urllib.error.HTTPError):
+            code=error.code
+            return f"HTTP {code} · "+{
+                401:"GitHub 인증 필요",403:"다운로드 접근 거부",
+                404:"배포 주소를 찾지 못함",407:"사내 프록시 인증 필요",
+                429:"요청 한도 초과 · 잠시 후 다시 확인"
+            }.get(code,"GitHub 다운로드 실패")
+        reason=getattr(error,"reason",error)
+        if isinstance(reason,ssl.SSLCertVerificationError):
+            return "TLS_CERT · 서버 인증서 검증 실패 · 사내 신뢰 인증서 설정 확인"
+        if isinstance(reason,ssl.SSLError):
+            return "TLS · HTTPS 연결 실패"
+        if isinstance(reason,socket.gaierror):
+            return "DNS · GitHub 다운로드 서버 이름을 찾지 못함"
+        if isinstance(reason,(TimeoutError,socket.timeout)):
+            return "TIMEOUT · 다운로드 시간 초과"
+        if isinstance(reason,ConnectionResetError):
+            return "RESET · 다운로드 중 연결 끊김"
+        if isinstance(reason,ConnectionRefusedError):
+            return "REFUSED · 다운로드 연결 거부"
+        if "407 Proxy Authentication Required" in str(reason):
+            return "HTTP 407 · 사내 프록시 인증 필요"
+        if str(reason)=="redirect":
+            return "REDIRECT · 허용된 GitHub ZIP 주소 외의 경로로 이동 요청"
+        if str(reason)=="ZIP too large":
+            return "SIZE · ZIP 용량 제한 초과"
+        return "NETWORK · Python 다운로드 실패 · 사내망 접속 및 프록시 확인"
+    if isinstance(error,SyntaxError):
+        return "PYTHON · 배포 코드와 현재 Python 버전 확인 필요"
+    if isinstance(error,KeyError):
+        return "MISSING · 배포 ZIP의 필수 파일 누락"
+    if isinstance(error,BadZipFile):
+        return "ZIP · ZIP 형식 또는 파일 손상 확인"
+    if isinstance(error,json.JSONDecodeError):
+        return "MANIFEST · release.json 형식 오류"
+    return {
+        "html":"HTML · ZIP 대신 웹페이지가 도착함 · 로그인이나 접근 안내 확인",
+        "entries":"ENTRIES · ZIP 파일 수 초과 또는 이름 중복",
+        "root":"ROOT · Workspace Hub 배포용 release.json을 찾지 못함",
+        "size":"SIZE · 압축 해제 용량 초과",
+        "path":"PATH · 허용되지 않은 ZIP 항목",
+        "release":"RELEASE · 배포 정보나 파일 목록 불일치",
+        "digest":"HASH · 파일 내용이 배포 목록과 일치하지 않음",
+        "archive":"FILE · 파일 종류 또는 ZIP 크기 확인"
+    }.get(str(error),"ZIP · 배포 ZIP 검사 실패")
+
+
 def scan(app,workspace):
     current=snapshot(app)
     installed=manifest(current[META])
@@ -78,7 +133,7 @@ def scan(app,workspace):
     if not local_file(folder) or not folder.is_dir() or not local_file(workspace):
         raise ValueError("folder")
     best=None
-    info=dict(build=installed["build"],folder=str(folder),skipped=0)
+    info=dict(build=installed["build"],folder=str(folder),skipped=0,localErrors=[],localBuild=0)
     candidates=sorted(folder.glob("workspace_hub*.zip"),key=lambda p:p.name)
     if len(candidates)>40:
         raise ValueError("too many")
@@ -88,6 +143,7 @@ def scan(app,workspace):
                 raise ValueError("archive")
             raw=path.read_bytes()
             meta,data=unpack(raw)
+            info["localBuild"]=max(info["localBuild"],meta["build"])
             if meta["build"]<=info.get("next",info["build"]):
                 continue
             changed=[n for n in FILES if data[n]!=current[n]]
@@ -97,7 +153,8 @@ def scan(app,workspace):
                         modified=local,stamp=stamp,digest=sha(raw))
             best=data
         except (BadZipFile,ValueError,KeyError,TypeError,RuntimeError,AttributeError,OverflowError,
-                OSError,SyntaxError,RecursionError,EOFError):
+                OSError,SyntaxError,RecursionError,EOFError) as error:
+            info["localErrors"].append(diagnostic(error,"zip"))
             info["skipped"]+=1
     return info,current,best
 
@@ -137,8 +194,10 @@ def check(server,app,online):
     info,current,data=scan(app,server.workspace)
     info.update(sharing=bool(server.team),online=False)
     if online:
+        stage="download"
         try:
             raw=download()
+            stage="zip"
             meta,package=unpack(raw)
             info["connected"]=True
             if meta["build"]>info["build"] and meta["build"]>=info.get("next",0):
@@ -148,8 +207,8 @@ def check(server,app,online):
                     modified=[n for n in FILES if sha(current[n])!=installed["sha256"][n]],
                     stamp=secrets.token_hex(32),digest=sha(raw))
                 server.pending=(info,current,package)
-        except Exception:
-            info["connected"]=False
+        except Exception as error:
+            info.update(connected=False,diagnostic=diagnostic(error,stage))
     return info
 
 
