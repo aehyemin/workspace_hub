@@ -46,6 +46,7 @@ class Sharing(TestCase):
         self.assertIn("error",local_hub.state(self.state,self.payload())["handoffs"]["1"])
         self.assertEqual((folder/"AGENTS.md").read_text(),"custom")
 
+    @mock.patch("key_store.AVAILABLE",False)
     def test_settings(self):
         settings=self.root/"settings.json"
         values=dict(workspace=str(self.state),project=str(self.root),vault=str(self.root),
@@ -83,7 +84,7 @@ class Sharing(TestCase):
         self.assertEqual(call("/",False)[0],401)
         self.assertIn(b"window.teamView=true",call("/reader.js")[1])
         self.assertEqual(call("/")[0],200)
-        for url in ["/settings","/team","/notes","/flow","/conversation","/sessions","/analyze"]:
+        for url in ["/update","/check-github","/settings","/team","/notes","/flow","/conversation","/sessions","/analyze"]:
             self.assertEqual(call(url)[0],403)
         local_hub.state(self.state,self.payload())
         self.group["memo"]="second"

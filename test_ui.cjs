@@ -82,4 +82,27 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  run('go(12)');assert(el.article.innerHTML.includes('#EAM'));
  m.addArea('지원');run('go(13)');assert(el.article.innerHTML.includes('지원'));
  console.log('UI tests OK')
-})()
+})();
+
+// Only trusted online releases may install automatically, with no unsaved edits.
+(async()=>{
+ let installs=0, shared=false, online=true, dirty=false;
+ const ui={document:{addEventListener(){}},$:()=>({open:false}),mix:{unsaved:()=>dirty},
+   localDesk:{pending:()=>false},modal(){},toast(){},esc:String,page:8,
+   fetch:async(path,options)=>({ok:true,json:async()=>{
+     if(path==='/settings')return {autoUpdate:true};
+     if(options.body){installs++;return {backup:'ok'}}
+     return {build:1,next:2,modified:[],changed:[],online,sharing:shared,stamp:'test'}
+   }}),setInterval(){}};
+ ui.window=ui;vm.createContext(ui);
+ vm.runInContext(fs.readFileSync('reader.js','utf8').split('if(!window.teamView)go(2);')[0],ui);
+ await ui.reader.setup();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(installs,1);
+ shared=true;await ui.reader.checkUpdate(false,true);
+ shared=false;dirty=true;await ui.reader.checkUpdate(false,true);
+ dirty=false;online=false;await ui.reader.checkUpdate(false,true);
+ online=true;ui.teamView=true;await ui.reader.checkUpdate(false,true);
+ assert.equal(installs,1);
+ console.log('Auto update guards OK');
+})();

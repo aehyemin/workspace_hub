@@ -15,7 +15,7 @@ def prepare(root, app):
         (p / ".git").exists() for p in (root, *root.parents)
     ):
         raise ValueError("Use a separate local workspace outside the code and Git directories.")
-    for sub in ("DataStage", "Documents", "Projects"):
+    for sub in ("DataStage", "Documents", "Projects", "Updates"):
         path = root / sub
         if path.exists() and not local_file(path):
             raise ValueError("Workspace folders must be local folders.")
@@ -32,7 +32,7 @@ def files(root):
         if ".git" in dirs or ".git" in names:
             dirs.clear()
             continue
-        dirs[:] = [d for d in dirs if not d.startswith(".") and local_file(base/d)]
+        dirs[:] = [d for d in dirs if not d.startswith(".") and (base!=root or d!="Updates") and local_file(base/d)]
         for name in names:
             p = base / name
             if (base/".hub-generated.json").exists() and name in handoff.NAMES:

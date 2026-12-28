@@ -11,6 +11,7 @@ import threading
 from http.server import ThreadingHTTPServer
 
 import local_hub
+import key_store
 from notes import local_file
 
 
@@ -31,6 +32,10 @@ def settings_file():
 def init(server):
     server.lock = threading.RLock()
     server.team = None
+    server.auto_update=False
+    server.pending=None
+    server.saved_key = False
+    server.key_warning = ""
     server.config = dict(url=os.getenv("HUB_LLM_URL",""), model=os.getenv("HUB_LLM_MODEL",""),
                          ca=os.getenv("HUB_CA_FILE",""), token=os.getenv("HUB_LLM_KEY",""))
     if not local_hub.gateway(server.config):
@@ -39,9 +44,10 @@ def init(server):
 
 def settings(server):
     t = server.team
-    return dict(project=str(server.folder),workspace=str(server.workspace or ""),
+    return dict(autoUpdate=server.auto_update,project=str(server.folder),workspace=str(server.workspace or ""),
                 vault=str(server.vault or ""),url=server.config["url"],model=server.config["model"],
                 ca=server.config["ca"],hasKey=bool(server.config["token"]),
+                persistent=key_store.AVAILABLE,savedKey=server.saved_key,keyWarning=server.key_warning,
                 team=t.origin if t else "")
 
 
@@ -59,15 +65,46 @@ def configure(server, values, app, persist=True):
     reuse = config["url"]==server.config["url"] and config["ca"]==server.config["ca"]
     config["token"] = values.get("token","") or (server.config["token"] if reuse and not values.get("clear") else "")
     workspace = local_hub.prepare(workspace,app)
+    auto=values.get("autoUpdate") in (True,"on")
+    saved = reuse and server.saved_key
     if persist:
         dest = settings_file()
         if any((d/".git").exists() for d in (dest.parent,*dest.parent.parents)):
             raise ValueError("settings path")
-        public = dict(project=str(folder),vault=str(vault or ""),workspace=str(workspace),
+        public = dict(autoUpdate=auto,project=str(folder),vault=str(vault or ""),workspace=str(workspace),
                       url=config["url"],model=config["model"],ca=config["ca"])
         with tempfile.NamedTemporaryFile(dir=dest.parent,delete=False) as f:
             f.write(json.dumps(public).encode())
-        os.replace(f.name,dest)
+        try:
+            if values.get("clear"):
+                if values.get("token"):
+                    raise key_store.StoreError("키 삭제와 교체 중 하나만 선택해.")
+                if key_store.AVAILABLE and server.config["url"]:
+                    key_store.access(server.config,"")
+                saved=False
+            elif values.get("token"):
+                if not config["url"]:
+                    raise key_store.StoreError("키를 저장하려면 API 주소와 모델을 입력해.")
+                if key_store.AVAILABLE:
+                    key_store.access(config,config["token"])
+                    saved=True
+            elif not reuse and config["url"] and key_store.AVAILABLE:
+                config["token"]=key_store.access(config)
+                saved=bool(config["token"])
+            os.replace(f.name,dest)
+        finally:
+            Path(f.name).unlink(missing_ok=True)
+    elif config["url"] and key_store.AVAILABLE and not config["token"]:
+        try:
+            config["token"]=key_store.access(config)
+            saved=bool(config["token"])
+        except (key_store.StoreError,OSError,UnicodeError):
+            server.key_warning="저장한 키를 불러오지 못했어. Windows 자격 증명 관리자를 확인해."
+    server.auto_update=auto
+    server.pending=None
+    server.saved_key=saved
+    if persist:
+        server.key_warning=""
     server.folder,server.vault,server.workspace,server.config = folder,vault,workspace,config
     server.ids.clear()
     return settings(server)

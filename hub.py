@@ -13,6 +13,8 @@ import webbrowser
 import notes
 import local_hub
 import connections
+import key_store
+import updater
 import handoff
 
 ROOT = Path(__file__).resolve().parent
@@ -184,7 +186,22 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 <= length <= (64 * 1024 * 1024 if self.path in ("/gpt-zip","/snapshot") else 32*1024*1024 if self.path=="/state" else 256000 if self.path=="/analyze" else 32768):
                 return self.send_error(400)
-            if self.path in ("/settings","/team"):
+            if self.path in ("/update","/check-github"):
+                if not length:
+                    try:
+                        rows=updater.check(self.server,ROOT,self.server.auto_update or self.path=="/check-github")
+                    except Exception:
+                        raise ReaderError("업데이트 폴더와 설치 파일을 확인해. ZIP은 40개 이하로 보관해.") from None
+                else:
+                    if self.server.team:
+                        raise ReaderError("설정에서 팀 공유를 중지한 뒤 적용해.")
+                    try:
+                        request=json.loads(self.rfile.read(length))
+                        rows=updater.install(ROOT,self.server.workspace,request["stamp"],self.server)
+                    except Exception:
+                        raise ReaderError("설치하지 못했어. ZIP 변경, 파일 권한 및 .hub-backups 폴더를 확인해.") from None
+                    self.server.restart=True
+            elif self.path in ("/settings","/team"):
                 payload=json.loads(self.rfile.read(length)) if length else {}
                 try:
                     if self.path=="/team":
@@ -193,6 +210,8 @@ class Handler(BaseHTTPRequestHandler):
                         rows=connections.configure(self.server,payload,ROOT)
                     else:
                         rows=connections.settings(self.server)
+                except key_store.StoreError as exc:
+                    raise ReaderError(str(exc)) from None
                 except (KeyError,ValueError,TypeError,OSError,OverflowError,RuntimeError):
                     raise ReaderError("사내 고정 IP, 포트, 인증서와 개인 키 경로를 확인해." if self.path=="/team" else "로컬 경로와 HTTPS 주소, 모델 ID를 확인해. 폴더 변경 전에는 팀 공유를 꺼야 해.") from None
             elif self.path == "/revision":
@@ -271,6 +290,7 @@ class Handler(BaseHTTPRequestHandler):
 def make_server(folder):
     server = HTTPServer(("127.0.0.1", 0), Handler)
     server.folder = folder
+    server.restart = False
     server.vault = None
     server.workspace = None
     server.host = "127.0.0.1:" + str(server.server_port)
@@ -301,8 +321,12 @@ if __name__ == "__main__":
         print(url, "  Ctrl+C to stop", flush=True)
         webbrowser.open(url)
         try:
-            app.serve_forever()
+            while not app.restart:
+                app.handle_request()
         except KeyboardInterrupt:
             pass
         finally:
             connections.team(app,{"stop":True},Handler)
+    if app.restart:
+        print("Restarting Workspace Hub...",flush=True)
+        os.execv(sys.executable,[sys.executable,"-B",str(ROOT/"hub.py"),*sys.argv[1:]])

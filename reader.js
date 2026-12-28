@@ -98,7 +98,49 @@ window.reader = (() => {
     draw();
   }
 
-  let config=null;
+  let config=null,checking=false,formDirty=false,offer=null;
+  document.addEventListener('input',e=>{
+    if(page===7||e.target?.matches?.('textarea'))formDirty=true
+  });
+  function blocked(r){
+    return r.sharing||r.modified?.length||busy||formDirty||$('dialog').open||mix.unsaved()||localDesk.pending()
+  }
+  async function checkUpdate(manual=false,background=false){
+    if(window.teamView||checking||$('dialog').open)return;
+    checking=true;
+    try{
+      const r=await input(manual?'/check-github':'/update','');
+      offer=r;
+      const status=$('#updateStatus');
+      const summary=(r.connected===false?'GitHub 연결 또는 ZIP 검증 실패 · 로컬 확인 · ':r.connected?'GitHub 연결됨 · ':'')+'설치 버전 '+r.build+' · '+(r.next?'새 버전 '+r.next:'새 버전 없음')+(r.skipped?' · 확인 불가 ZIP '+r.skipped+'개':'');
+      if(status)status.textContent=summary;
+      if(!r.next){
+        if(!background&&(manual||r.skipped||r.connected===false))toast(summary);
+        return
+      }
+      if(!manual&&config?.autoUpdate&&r.online&&!blocked(r)){
+        toast('새 버전 적용 후 허브를 다시 시작해.');
+        await applyUpdate(r);return
+      }
+      if(background||$('dialog').open){
+        const foot=$('.navfoot');if(foot)foot.textContent='새 버전 대기 · 설정에서 확인';
+        return
+      }
+      modal('Workspace Hub 업데이트','<p>'+esc(summary)+'</p><b>'+esc(r.file)+'</b><p>변경 파일</p><pre>'+esc(r.changed.join(' · '))+'</pre>'+
+        (r.modified.length?'<p>직접 수정한 파일도 백업 후 교체돼.</p><pre>'+esc(r.modified.join(' · '))+'</pre>':'')+
+        '<small>ZIP SHA-256</small><pre>'+esc(r.digest)+'</pre><p>신뢰하는 배포본만 적용해. 파일 일치 여부만 검사하며 배포자 서명은 확인하지 않아.</p>'+
+        (r.sharing?'<p>팀 공유를 중지한 뒤 업데이트를 다시 확인해.</p>':'<p>저장하지 않은 변경은 사라져. 업무를 먼저 저장해.</p><button class="primary" onclick="reader.install(this)">백업 후 적용하고 재시작</button>'))
+    }catch(e){if(!background)toast(e.message)}finally{checking=false}
+  }
+  async function applyUpdate(r){
+    const result=await input('/update',JSON.stringify({stamp:r.stamp}));
+    modal('업데이트 적용 완료','<p>새 브라우저 탭이 열리면 기존 탭은 닫아. 열리지 않으면 터미널 주소를 확인하거나 run.bat을 다시 실행해.</p><pre>'+esc(result.backup)+'</pre>')
+  }
+  async function install(button){
+    if(!offer?.stamp||!confirm('신뢰하는 ZIP이고 업무를 저장했다면 확인을 눌러. 허브 실행 코드가 교체돼.'))return;
+    button.disabled=true;
+    try{await applyUpdate(offer)}catch(e){button.disabled=false;toast(e.message)}
+  }
   function panel(){
     if(window.teamView)return '<p class="soft">팀 공유 중 · 원본 연결 설정과 모델 호출은 호스트 PC에서 관리해.</p>';
     if(!config)return '<p>설정을 읽는 중…</p>';
@@ -109,10 +151,13 @@ window.reader = (() => {
       input('OpenCode 작업 폴더','project')+input('허브 자료 폴더 · Git 외부','workspace')+
       '<h2>사내 게이트웨이</h2><p class="sub">사내 승인된 Chat Completions 전체 주소를 입력해. 주소와 모델을 모두 비우면 꺼져.</p>'+
       input('API 주소','url','https://gateway.example/v1/chat/completions')+input('모델 ID','model')+
-      input('API 키 · 종료 시 삭제','token',c.hasKey?'등록됨 · 비우면 유지':'선택','','password')+
-      '<label><input style="width:auto" type="checkbox" name="clear"> 저장된 키 해제</label>'+
+      input('API 키 · '+(c.persistent?'Windows 자격 증명 관리자':'이 환경에서는 실행 중에만 유지'),'token',c.hasKey?(c.savedKey?'•••••••• · 저장됨 · 비우면 유지':'•••••••• · 사용 중'):'선택','','password')+
+      '<small>'+esc(c.keyWarning||'키를 바꾸려면 새 키를 입력해. 저장한 키는 화면에 다시 표시하지 않아.')+'</small>'+
+      '<label><input style="width:auto" type="checkbox" name="clear"> 현재 주소의 저장된 키 삭제</label>'+
       input('사내 CA 인증서 경로 · 선택','ca')+
+      '<h2>Workspace Hub 자동 업데이트</h2><label><input type="checkbox" style="width:auto" name="autoUpdate" '+(c.autoUpdate?'checked':'')+'> GitHub에서 새 버전 다운로드 후 자동 재시작</label><p class="sub">호스트 탭에서 시작할 때, 10분마다, 전체 새로고침 때 공개 저장소 aehyemin/workspace_hub의 main ZIP을 확인해. 팀 공유 중이거나 저장하지 않은 작업이 있으면 적용을 보류해.</p>'+
       '<p class="sub">적용하면 화면을 다시 열어. 업무 변경은 먼저 저장해. 폴더 변경 시 기존 파일을 이동하지 않아.</p><button class="primary">설정 저장 후 다시 열기</button> <button type="button" class="outline" onclick="reader.test()">저장된 모델 연결 확인</button><p id="testStatus"></p></form>'+
+      '<section class="panel"><h2>Workspace Hub 업데이트</h2><p>직접 다운로드가 막혀 있으면 workspace_hub-main.zip을 아래 폴더에 넣고 전체 새로고침을 눌러.</p><pre>'+esc(c.workspace+'/Updates')+'</pre><p id="updateStatus"></p><button class="outline" onclick="reader.checkUpdate(true)">GitHub 연결 및 업데이트 확인</button></section>'+
       '<section class="panel"><h2>팀 접속</h2><p>공유를 켜면 로그인한 팀원 모두가 저장한 대화·메모 사본과 모든 업무를 보고 편집할 수 있어. 연결하지 않은 원본은 공유하지 않아.</p>'+
       (c.team?'<p>'+esc(c.team)+'</p><button class="outline" onclick="reader.team(null)">공유 중지</button>':
       '<form onsubmit="event.preventDefault();reader.team(this)">'+input('사내 고정 IPv4','ip','10.x.x.x')+input('포트','port','','8443','number')+input('이 IP가 포함된 인증서 경로 · PEM','cert')+input('서버 개인 키 경로 · PEM','key')+'<button class="primary">팀 공유 시작</button></form>')+'</section>'
@@ -138,7 +183,8 @@ window.reader = (() => {
   }
   async function setup(){
     if(window.teamView){go(8);return}
-    try{config=await input('/settings','');if(config.vault)await mix.scan(config.vault);if(page===7)render()}catch(e){toast(e.message)}
+    try{config=await input('/settings','');if(config.vault)await mix.scan(config.vault);if(page===7)render();
+      if(config.autoUpdate){checkUpdate(false,true);setInterval(()=>checkUpdate(false,true),600000)}}catch(e){toast(e.message)}
   }
   function mount() {
     $('.navfoot').textContent = window.teamView?'팀 공유 · 예시 포함':config?.team?'팀 공유 중':'로컬 조회 · 예시 포함';
@@ -159,9 +205,10 @@ window.reader = (() => {
     else show();
   }
   return {
-    input,setup,panel,configure,team,test,connect(){if(current&&!error&&!busy)mix.attachSession(current,messages)},
+    input,setup,checkUpdate,install,panel,configure,team,test,connect(){if(current&&!error&&!busy)mix.attachSession(current,messages)},
     refresh(){
       if(window.teamView)return mix.reload();
+      checkUpdate();
       if(mix.connected())mix.scan();
       if(busy) return toast('세션을 읽고 있어.');
       load().then(()=>toast(error || 'OpenCode 세션 목록 갱신 완료'));

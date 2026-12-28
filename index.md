@@ -12,8 +12,23 @@ python "C:\Tools\workspace_hub\hub.py" --project . --workspace "$HOME\WorkspaceH
 
 1. Obsidian 보관함, 평소 OpenCode를 실행하는 폴더, 허브 자료 폴더를 절대 경로로 입력해. 허브 자료 폴더를 변경해도 기존 파일은 이동하지 않아. 이전 폴더로 돌아가면 이전 업무를 다시 볼 수 있어.
 2. 사내 모델을 쓰려면 httpx를 설치하고 사내 OpenAI 호환 Chat Completions 전체 HTTPS 주소, 모델 ID, 필요하면 API 키와 CA 인증서 경로를 입력해. 저장 후 다시 열고 ‘저장된 모델 연결 확인’을 눌러. 이 테스트는 업무 자료 없이 OK 응답만 요청해.
-3. 경로와 주소는 사용자 홈의 .workspace-hub-settings.json에 저장해. UI에서 입력한 API 키는 프로세스 메모리에만 유지해. 종료 후 다시 입력해야 해. 주소나 CA 경로 변경 시 기존 키를 재사용하지 않아. 실행 환경의 HUB_LLM_URL이 있으면 재시작 시 환경 변수 설정을 우선해.
+3. 경로와 주소는 사용자 홈의 .workspace-hub-settings.json에 저장해. Windows에서 UI로 입력한 API 키는 현재 사용자의 Windows 자격 증명 관리자에 보관해. 같은 게이트웨이 주소와 CA 경로에서 재시작 후 자동으로 불러와. 입력란을 비우면 유지하고, 새 키를 입력하면 교체해. 현재 주소의 저장된 키 삭제를 체크하고 저장하면 해당 키가 지워져. Windows 이외 환경에서는 실행 중에만 유지해. 주소나 CA 경로 변경 시 기존 키를 재사용하지 않아. 실행 환경의 HUB_LLM_URL이 있으면 재시작 시 환경 변수 설정을 우선해.
 4. 설정 화면 아래에서 GitHub 저장소를 등록해. 저장소와 업무 변경을 먼저 저장한 뒤 연결 설정을 적용해.
+
+## 허브 실행 코드 자동 업데이트
+
+이 기능이 없는 구버전에서는 최신 main ZIP 전체를 새 폴더에 한 번 풀어 run.bat을 실행해. release.json과 .agent 폴더도 필요해.
+
+1. 호스트의 설정 → GitHub 연결 및 업데이트 확인에서 연결을 시험해. 브라우저에서 다운로드가 가능해도 Python의 github.com 및 codeload.github.com 접속은 다를 수 있어.
+2. ‘GitHub에서 새 버전 다운로드 후 자동 재시작’을 켜고 ‘설정 저장 후 다시 열기’를 눌러. 기본은 꺼져 있어. 켜면 이 저장소에서 배포하는 코드를 자동으로 실행하게 돼.
+3. 호스트 탭이 열려 있을 때 시작 시점과 약 10분 간격, 전체 새로고침 때마다 공개 저장소 aehyemin/workspace_hub의 main ZIP을 읽어. GitHub 토큰, 사내 게이트웨이 키, 업무 파일은 전송하지 않아. GitHub 로그인이나 보안 경고를 우회하지 않아.
+4. 설치본보다 release.json의 build가 높고 파일 목록과 해시가 일치하면 현재 코드를 허브 자료 폴더의 .hub-backups 아래에 백업해. 앱 코드와 문서를 교체한 뒤 재시작해. 새 탭이 열리면 이전 탭은 닫아. 코드 커밋만 있고 빌드 번호가 같으면 적용하지 않아.
+5. 팀 공유 중이거나 호스트 탭에 미저장 업무, 검토 중인 Flow, 변경한 설정, 직접 고친 코드가 있으면 자동 적용을 보류해. 호스트 탭은 하나만 열어 둬. 작업을 저장하고 팀 공유를 중지한 뒤 전체 새로고침을 눌러. 재시작 후 팀 공유를 다시 켜면 비밀번호가 바뀌어.
+6. 직접 연결이 막히면 허브 자료 폴더의 Updates에 신뢰하는 workspace_hub-main.zip을 넣고 전체 새로고침을 눌러. 직접 넣은 ZIP은 확인 후에만 적용해. 파일 해시 검사는 배포자 서명 검증을 대신하지 않아.
+
+교체 도중 오류가 발생하면 이전 파일로 복구를 시도해. 시작 자체가 실패하면 .hub-backups의 직전 버전을 별도 폴더로 복사하고 run.bat을 실행해. 설정과 업무 자료는 앱 코드 밖에 유지돼.
+
+배포자는 앱 파일 변경을 마친 뒤 저장소 루트에서 `python updater.py --build 새번호`로 release.json을 갱신해. 새번호는 기존보다 큰 정수로 지정해. 코드와 release.json을 같은 배포에 포함해. 신규 파일이 필요하면 이전 버전의 허용 목록도 고려해.
 
 ## 고정 IP로 같은 화면 공유하기
 
@@ -68,6 +83,10 @@ python "C:\Tools\workspace_hub\hub.py" --project . --workspace "$HOME\WorkspaceH
 - index.html — 화면, 업무 연결, 버전 비교와 Flow 구조 분석
 - run.bat — Windows 시작 명령
 - hub.py — 로컬 서버와 OpenCode 조회
+- updater.py — 호스트 전용 ZIP 확인과 백업 및 코드 교체
+- release.json — 빌드 번호와 배포 파일 해시
+- key_store.py — Windows 사용자별 게이트웨이 키 보관
+- test_update.py — 업데이트, 복구 및 자격 증명 동작 테스트
 - connections.py — 호스트 설정과 사내 HTTPS 팀 접속 관리
 - handoff.py — 업무별 OpenCode 인계 파일 생성과 기존 파일 보호
 - test_sharing.py — HTTPS 공유, 충돌, 설정, 인계 파일 테스트
