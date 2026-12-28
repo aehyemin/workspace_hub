@@ -98,7 +98,7 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
      return {build:1,next:2,modified:[],changed:[],online,sharing:shared,stamp:'test'}
    }}),setInterval(){}};
  ui.window=ui;vm.createContext(ui);
- vm.runInContext(fs.readFileSync('reader.js','utf8').split('if(!window.teamView)go(2);')[0],ui);
+ vm.runInContext(fs.readFileSync('reader.js','utf8').split('// Start on the dashboard')[0],ui);
  await ui.reader.setup();
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(installs,1);
@@ -117,7 +117,7 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  const ui={document:{addEventListener(){}},$:get, page:2, filter:1, esc:run('esc'),list:run('list'),icon:()=>'',tabs:()=>'',categoryOf:()=>'',epoch:run('epoch'),
    mix:{sharedActivity:()=>''},fetch:async path=>({ok:true,json:async()=>path==='/settings'?{project:'C:/work'}:rows})};
  ui.window=ui;vm.createContext(ui);
- vm.runInContext(fs.readFileSync('reader.js','utf8').split('if(!window.teamView)go(2);')[0],ui);
+ vm.runInContext(fs.readFileSync('reader.js','utf8').split('// Start on the dashboard')[0],ui);
  ui.render=ui.reader.mount;
  await ui.reader.setup();
  await ui.reader.reload();
@@ -157,7 +157,7 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  ui.window=ui;vm.createContext(ui);
  const ev=s=>vm.runInContext(s,ui);
  ev(fs.readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0]);
- ev(fs.readFileSync('reader.js','utf8').split('if(!window.teamView)go(2);')[0]);
+ ev(fs.readFileSync('reader.js','utf8').split('// Start on the dashboard')[0]);
  const m=ev('mix'),r=ev('repos');
  await m.restore();
  r.data.push({repo:'owner/paging',branch:'main',area:'DataStage',who:'팀 저장소',changes:[]});
@@ -165,6 +165,21 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert.equal(reads,47);
  const flat=()=>saved.groups.flatMap(g=>g.items);
  assert.equal(flat().length,48);
+ ev('go(0)');
+ assert(get('article').innerHTML.includes('업무 현황'));
+ assert(!get('article').innerHTML.includes('예시'));
+ assert(get('aside').innerHTML.includes('자료 추가'));
+ assert(!get('aside').innerHTML.includes('통합 맥락'));
+ ev('go(3)');
+ assert(get('article').innerHTML.includes('owner/paging'));
+ assert(!get('article').innerHTML.includes('repos.form'));
+ get('dialog').showModal=()=>{};
+ for(const kind of ['gpt','git','flow']){
+   ev("addMaterial('"+kind+"')");
+   assert.equal(get('dialog').innerHTML.split('type="file"').length,2);
+ }
+ ev('go(8)');
+ assert(!get('article').innerHTML.includes('type="file"'));
  assert.equal(saved.groups[0].items.length,46);
  assert.equal(saved.groups.find(g=>g.name==='DataStage / 페이징').items.length,2);
  await ui.reader.sync(true);
@@ -188,7 +203,7 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  const ui={document:{addEventListener(){}},$:get,toast(){},mix:{},page:8,
    fetch:async()=>({ok:true,json:async()=>({build:1,connected:online,diagnostic:online?'':'HTTP 407'})})};
  ui.window=ui;vm.createContext(ui);
- vm.runInContext(fs.readFileSync('reader.js','utf8').split('if(!window.teamView)go(2);')[0],ui);
+ vm.runInContext(fs.readFileSync('reader.js','utf8').split('// Start on the dashboard')[0],ui);
  await ui.reader.checkUpdate();
  assert(get('#updateIssue').textContent.includes('허브 업데이트 확인 실패'));
  assert(get('#updateStatus').textContent.includes('HTTP 407'));
@@ -218,7 +233,7 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  ui.window=ui;vm.createContext(ui);
  const ev=s=>vm.runInContext(s,ui);
  ev(fs.readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0]);
- ev(fs.readFileSync('reader.js','utf8').split('if(!window.teamView)go(2);')[0]);
+ ev(fs.readFileSync('reader.js','utf8').split('// Start on the dashboard')[0]);
  const m=ev('mix');
  await ui.reader.setup();await new Promise(r=>setImmediate(r));
  assert.equal(requests.length,2);
@@ -226,6 +241,12 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert.equal(requests[1].entries[0].name,'공통코드 / 판별');
  assert(requests[1].entries[0].content.join('').includes('확인'));
  m.open(2);assert(m.view().includes('종합 결과'));
+ assert(!m.view().includes('사내 모델 종합 준비'));
+ assert(m.view().includes('관련 대화와 자료'));
+ assert.equal(ui.reader.remaining({processed:3,total:10,cached:2},60000),'');
+ assert(ui.reader.remaining({processed:4,total:10,cached:2},60000).includes('3분'));
+ assert(ui.reader.analysisPanel().includes('완료'));
+ ev('go(0)');assert(get('article').innerHTML.includes('완료 · 1단계 대화 요약'));assert.equal(typeof ui.reader.stopAnalysis,'function');
  await tick();assert.equal(requests.length,2);
  m.move(0,1);
  await ui.reader.sync(true,true);
@@ -249,7 +270,7 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
      return {team:'http://10.1.2.3:8443',scope:'10.1.2.0/24',until:0}
    }})};
  ui.window=ui;vm.createContext(ui);
- vm.runInContext(fs.readFileSync('reader.js','utf8').split('if(!window.teamView)go(2);')[0],ui);
+ vm.runInContext(fs.readFileSync('reader.js','utf8').split('// Start on the dashboard')[0],ui);
  await ui.reader.setup();
  assert(ui.reader.panel().includes('HTTP · 로그인 없이 바로 접속'));
  const cert={},http={},form={elements:{protocol:{value:'http'}},querySelector:s=>s==='[data-cert]'?cert:http,
