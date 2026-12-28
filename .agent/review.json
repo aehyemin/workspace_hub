@@ -1,32 +1,33 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-017",
+  "task_id": "HUB-018",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "a4307d7155b7f2946045ea335deb07f9e8a21f26",
-  "code_modified_at": "2026-12-28T09:43:20Z",
-  "title": "HTTP 팀 접속 옵션",
-  "request": "팀원이 주소로 바로 접속",
+  "source_commit": "c3ddaa7b4d370298d4c131a9fb79c73b4b852d4d",
+  "code_modified_at": "2026-12-28T09:54:03Z",
+  "title": "프로젝트별 업무와 업데이트 화면 정리",
+  "request": "저장소와 대화를 모으고 변경 사항과 업무 요약을 쉽게 확인하기",
   "completed": [
-    "HTTPS 기본값 유지",
-    "선택한 대역에서 로그인 없는 HTTP 공유",
-    "공유 시간과 중지 설정"
+    "홈, 대화와 메모, 업데이트, 프로젝트로 메뉴 정리",
+    "자료 추가 창 통합",
+    "업무 요약을 먼저 표시하고 원문과 상세 기능 접기",
+    "홈과 통합 맥락에서 단계별 진행률과 예상 남은 시간 표시"
   ],
   "verified": [
     "Python 테스트 31개",
-    "Node 화면 테스트",
-    "로컬 HTTP 저장본 확인 및 변경 테스트"
+    "Node 화면 테스트와 모의 세션 47개",
+    "대화 1001개 메시지 검색과 페이지 이동"
   ],
   "pending": [
-    "팀원 PC 접속 확인"
+    "실제 사내 게이트웨이 속도와 PC 화면 확인"
   ],
   "validation": [
-    "저장 자료와 접속 대역을 확인하고 허용된 환경에서만 사용"
+    "홈에서 대화 요약과 업무 요약 진행 확인",
+    "프로젝트에서 요약과 원문 확인"
   ],
   "sha256": {
-    "reader.js": "eaea06e293c4448d4b7d39e3344ffef7cb0704d4675982e0802fd7b41830a822",
-    "connections.py": "988d15d805aed304e35aa99f2c81386f51d010c3200d59bc7ce747829ad38481",
-    "index.md": "27c94136c7039b890e3874667cb4197abfc299075bacf2d6d0985d0f33ed4f59",
-    "test_sharing.py": "c12d791ddcbb41add0b6a4e90c6b6e2136e316d1373bdac9c5914c2f8248e8c7",
-    "test_ui.cjs": "5a3aef338ed8e5ec3d51715e85f5e9a4f7f1d03f1f05757937bf5788b561031f"
+    "reader.js": "705ee2af4643f54d72be2f582ae54651b7f281ee6732d8475c1576c490ba1623",
+    "index.html": "bf7953340dac450a85c6698b94b314a6015cd2325baa6f1029bdde94ec92fadd",
+    "index.md": "8fb16ccc5861a8157d485e39a6a04dcd1a93fa663f238d70d40964286e2b701e",
+    "test_ui.cjs": "1007613b5c5b072487f9a7534342ee118b16114bbe1b124b57a13b357bb7df16"
   }
 }
