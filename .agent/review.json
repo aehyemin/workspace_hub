@@ -1,31 +1,35 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-013",
+  "task_id": "HUB-014",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "13599091320eadd260c69948a4984e8793999179",
-  "code_modified_at": "2026-12-28T09:10:48Z",
-  "title": "팀 접속 설정",
-  "request": "고정 IP로 팀 접속 확인",
+  "source_commit": "09fac89e10d8890ba805dc1729052cc0ac6e2fc8",
+  "code_modified_at": "2026-12-28T09:17:50Z",
+  "title": "통합 맥락 자동 연결과 팀 접속 설정",
+  "request": "대화와 저장소 변경 반영 및 가독성 개선",
   "completed": [
-    "팀원 IPv4 제한",
-    "자료 없는 3분 연결 테스트",
-    "HTTPS 팀 공유"
+    "OpenCode 자동 갱신",
+    "저장소 ZIP 및 공개 GitHub 변경 조회",
+    "팀 IPv4 대역 설정",
+    "본문 14px"
   ],
   "verified": [
-    "Node 화면 테스트",
-    "Python 테스트 25개"
+    "Node 화면 및 자동 연결 테스트",
+    "Python 테스트 26개"
   ],
   "pending": [
-    "실환경 연결 확인"
+    "사내망 GitHub 및 팀 접속 확인"
   ],
   "validation": [
-    "허용된 PC에서 테스트 후 HTTPS 로그인 확인"
+    "업무 분류 확인 및 저장 전 공유 범위 검토"
   ],
   "sha256": {
-    "connections.py": "f375cda04207f00e3b63a67395a2a21616a54dd4a38ee03957ef680bd9ae2520",
-    "hub.py": "db114d37a947630da420d4051a8f9dd791b4c6fea0d0d7f97414f8f59dd87153",
-    "reader.js": "ee3594f41828370ec0c3ffad5ec251306f700a1d6fec00c566d9f86f41a2c3ac",
-    "test_sharing.py": "18dc9127c992fb643eb141ea3c7adcf3426b5dc8ae66e7a2589d10c6c48f22b3",
-    "index.md": "e7efc0c723659ac39f083da4147f1d9db6ef283e162e2935c9ccb8518703c032"
+    "index.html": "9b3b1fe52e2ae48c3b1cef4f4e817910ae8bfe08a44b6ea4376552e79ccbae41",
+    "reader.js": "870ba18afff0465bef2f5b4a668116c26119e63c25af5c1845a6aa45d65e4cb0",
+    "hub.py": "30f6f8656c0a704cac0d86ee597aa0277a1daa397b836149fb4e603e6c0e0148",
+    "connections.py": "364049753866f95e3d443e1a6d82808669f342aca343c42a708e8531de7285b5",
+    "updater.py": "5149d7197e5f57485838d04e13b722286fb93c16f4b49454452065c1bd4dfebe",
+    "index.md": "a2e154c827bcc620d449680b4befa3cd7cc4bbd75dbbc39792395a9a10b63197",
+    "test_sharing.py": "f3647b1896ae51aaf40fa38c67c4d7ac97a613de754d2c707e2de48851b84c99",
+    "test_ui.cjs": "483cfe7aade13d5a6ea3658543623c3971d5e8856166f12025b6ab9371a20d3f"
   }
 }
