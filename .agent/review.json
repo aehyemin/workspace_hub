@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "task_id": "HUB-001",
+  "source_commit": "9d20394eeeb604a2a221746638bbe261f9a8b95d",
+  "title": "OpenCode 세션 조회와 긴 대화 검색",
+  "summary": "로컬 서버에서 사용자가 선택한 세션을 읽고 대화 전체를 검색한다. 화면은 30개씩 나눈다.",
+  "sha256": {
+    "hub.py": "6e4aa572d16bf4a4e8974740f7648766f9d8f36442fe88c092550b5d79fbbfe2",
+    "index.html": "0bced9e029f85ea201553368a7d013489a51ff8a0d17041532c0bd5bd1b6e1c5",
+    "index.md": "ebd18e1a9f4bc686e4bcde8ce88a43bc2654db58a10dc2cb48930acf36f39588",
+    "reader.js": "e60cc03f55c3e1d7225603623df0ae50e5665f94b54ed9579bbc749c467c9f66",
+    "run.bat": "75a1bb20877cd91a96b6d165bb4f4d78b3626f19a51cb2f65ec5000867048c82",
+    "test_hub.py": "1cb136863f57cc216fb435dc6405b655ae07409cf5c7b7a2410d10b1e166febd"
+  },
+  "verified": [
+    "가상 메시지 1,001건 조회",
+    "두 가지 CLI 출력 형식 파싱",
+    "가상 화면에서 검색 후 원래 대화 위치 이동"
+  ],
+  "risks": [
+    "대화 전체를 메모리에 불러오므로 매우 큰 세션은 느릴 수 있다.",
+    "CLI가 내보내지 않는 메시지는 확인할 수 없다."
+  ],
+  "pending": [
+    "실제 Windows 환경에서 CLI 내보내기 호환성 확인",
+    "실제 세션의 첫 질문과 마지막 답변 대조"
+  ],
+  "status": "needs_local_verification"
+}
