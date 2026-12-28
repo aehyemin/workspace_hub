@@ -1,35 +1,32 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-014",
+  "task_id": "HUB-015",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "09fac89e10d8890ba805dc1729052cc0ac6e2fc8",
-  "code_modified_at": "2026-12-28T09:17:50Z",
-  "title": "통합 맥락 자동 연결과 팀 접속 설정",
-  "request": "대화와 저장소 변경 반영 및 가독성 개선",
+  "source_commit": "e6a72211fe19711037a909d9a906ef07f7f6d81c",
+  "code_modified_at": "2026-12-28T09:24:38Z",
+  "title": "다운로드 오류 원인 표시",
+  "request": "전체 새로고침 오류 구분",
   "completed": [
-    "OpenCode 자동 갱신",
-    "저장소 ZIP 및 공개 GitHub 변경 조회",
-    "팀 IPv4 대역 설정",
-    "본문 14px"
+    "앱 업데이트와 자료 갱신 결과 구분",
+    "프록시 오류 407 응답 형식 처리",
+    "마지막 오류 표시"
   ],
   "verified": [
-    "Node 화면 및 자동 연결 테스트",
-    "Python 테스트 26개"
+    "Node 화면 테스트",
+    "Python 테스트 27개"
   ],
   "pending": [
-    "사내망 GitHub 및 팀 접속 확인"
+    "사내망 다운로드 확인"
   ],
   "validation": [
-    "업무 분류 확인 및 저장 전 공유 범위 검토"
+    "설정과 통합 맥락에서 오류 코드 확인"
   ],
   "sha256": {
-    "index.html": "9b3b1fe52e2ae48c3b1cef4f4e817910ae8bfe08a44b6ea4376552e79ccbae41",
-    "reader.js": "870ba18afff0465bef2f5b4a668116c26119e63c25af5c1845a6aa45d65e4cb0",
-    "hub.py": "30f6f8656c0a704cac0d86ee597aa0277a1daa397b836149fb4e603e6c0e0148",
-    "connections.py": "364049753866f95e3d443e1a6d82808669f342aca343c42a708e8531de7285b5",
-    "updater.py": "5149d7197e5f57485838d04e13b722286fb93c16f4b49454452065c1bd4dfebe",
-    "index.md": "a2e154c827bcc620d449680b4befa3cd7cc4bbd75dbbc39792395a9a10b63197",
-    "test_sharing.py": "f3647b1896ae51aaf40fa38c67c4d7ac97a613de754d2c707e2de48851b84c99",
-    "test_ui.cjs": "483cfe7aade13d5a6ea3658543623c3971d5e8856166f12025b6ab9371a20d3f"
+    "index.html": "c616fcbd3e2a4bdde40db1d6eab23502e21d9eb2354bc4c1bd3ac24483b12743",
+    "reader.js": "670651cc73a67a0561425e252f2b093b58aa5e7e71a522010363f41431135d78",
+    "hub.py": "95f21217744745ce76e3006c15c9dab79ededbd0ccc2efd716d03c5662b04b64",
+    "updater.py": "e8d208af1da066c6b57bfba80380775aff1060544da8d1897c7805c6dc7d0839",
+    "test_update.py": "530d7a2c842558c6677007a5663414d6b7cc1cb59ae0e08afbfcd13afb3334eb",
+    "test_ui.cjs": "4731ccc564c1ebfffda0a1ef7f0d8ab82db3472d3cc5ad8619b1f4de97643871"
   }
 }
