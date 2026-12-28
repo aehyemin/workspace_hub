@@ -1,5 +1,6 @@
 """Local OpenCode reader. Python 3.9+, no pip dependencies."""
 import argparse
+import threading
 import hashlib
 import json
 import os
@@ -268,6 +269,119 @@ def repo_snapshot(raw):
     return snap
 
 
+class AnalysisJob:
+    def __init__(self,server,payload):
+        self.root=server.workspace
+        self.config=dict(server.config)
+        self.stop=threading.Event()
+        self.key=secrets.token_hex(16)
+        self.kind=payload.get("kind")
+        self.entries=payload.get("entries")
+        if self.kind not in ("session_summary","work_summary") or not isinstance(self.entries,list):
+            raise ReaderError("분석 대상을 확인해.")
+        self.areas=payload.get("areas",[])
+        self.existing=payload.get("existing",[])
+        if not all(isinstance(v,list) and all(isinstance(name,str) for name in v)
+                   for v in (self.areas,self.existing)):
+            raise ReaderError("업무 목록을 확인해.")
+        self.restore=bool(payload.get("restore"))
+        self.waiting=0
+        self.allowed=server.desktop_ids.copy()
+        self.results=[]
+        self.cached=0
+        self.failures=0
+        self.error=""
+        self.progress=""
+        self.done=False
+
+    def status(self):
+        return dict(job=self.key,done=self.done,stopped=self.stop.is_set(),total=len(self.entries),
+                    processed=len(self.results)+self.failures+self.waiting,waiting=self.waiting,failed=self.failures,cached=self.cached,
+                    detail=self.progress,error=self.error,results=self.results if self.done else [])
+
+    def advance(self,start,end,total):
+        self.progress=f"{start+1}~{end} / {total} 구간"
+
+    def one(self,entry):
+        name=entry["name"]
+        if not isinstance(name,str):
+            raise ValueError()
+        if self.kind=="session_summary":
+            sid=entry["id"]
+            if sid not in self.allowed or not SID.fullmatch(sid):
+                raise ValueError()
+            rows=desktop_sessions(sid)
+            units=list(local_hub._segments(rows))
+            meta=dict(title=name[:300],areas=self.areas,existing=self.existing[:100])
+            identity=sid
+        else:
+            content=entry["content"]
+            if not isinstance(content,list) or not all(isinstance(v,str) for v in content):
+                raise ValueError()
+            units=[v[i:i+5000] for v in content for i in range(0,len(v),5000)]
+            meta=dict(task=name[:200])
+            identity=name
+        answer,cached=local_hub.analyze_cached(self.root,self.config,self.kind,identity,units,meta,
+                                               self.stop,self.advance,self.restore)
+        if self.kind=="session_summary" and answer["confident"]:
+            label=answer["area"]+" / "+answer["topic"]
+            if label not in self.existing:
+                self.existing.append(label)
+        self.cached+=int(cached)
+        return answer
+
+    def run(self):
+        try:
+            for i,entry in enumerate(self.entries):
+                if self.stop.is_set():
+                    break
+                self.progress=""
+                try:
+                    self.results.append(dict(index=i,answer=self.one(entry)))
+                except local_hub.AnalysisPending:
+                    self.waiting+=1
+                except local_hub.AnalysisStopped:
+                    break
+                except Exception as exc:
+                    self.failures+=1
+                    code=getattr(getattr(exc,"response",None),"status_code",None)
+                    if isinstance(exc,local_hub.InvalidSummary):
+                        self.error="모델 응답 형식 확인 필요"
+                    elif isinstance(exc,ImportError):
+                        self.error="Python httpx 설치 필요"
+                        break
+                    elif isinstance(code,int):
+                        self.error=f"사내 게이트웨이 HTTP {code}"
+                        if code in (401,403,404,429) or code>=500:
+                            break
+                    elif type(exc).__name__ in ("ConnectError","ConnectTimeout","ReadTimeout","ProxyError"):
+                        self.error="게이트웨이 연결 또는 응답 시간 확인 필요"
+                        break
+                    else:
+                        self.error="대화 형식, 저장 권한 또는 모델 응답 확인 필요"
+        finally:
+            self.done=True
+
+
+def analysis_request(server,request):
+    if not server.auto_analysis or not local_hub.gateway(server.config):
+        raise ReaderError("설정에서 사내 모델 자동 분석을 켜 줘.")
+    job=getattr(server,"analysis_job",None)
+    if request.get("job"):
+        if not job or request["job"]!=job.key:
+            raise ReaderError("진행 상태가 바뀌었어. 다시 분석해.")
+        if request.get("stop"):
+            job.stop.set()
+    else:
+        if job and not job.done:
+            raise ReaderError("진행 중인 분석이 끝나면 다시 시도해.")
+        job=server.analysis_job=AnalysisJob(server,request)
+        if not job.restore and job.kind=="session_summary" and job.entries:
+            updater.replace(server.workspace/".hub-analysis-started",b"1")
+        threading.Thread(target=job.run,daemon=True).start()
+    return job.status()
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -308,7 +422,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 <= length <= (64 * 1024 * 1024 if self.path in ("/gpt-zip","/snapshot") else 32*1024*1024 if self.path=="/state" else 256000 if self.path=="/analyze" else 32768):
+            if not 0 <= length <= (64 * 1024 * 1024 if self.path in ("/gpt-zip","/snapshot") else 32*1024*1024 if self.path in ("/state","/auto-analysis") else 256000 if self.path=="/analyze" else 32768):
                 return self.send_error(400)
             if self.path in ("/update","/check-github"):
                 if not length:
@@ -367,6 +481,8 @@ class Handler(BaseHTTPRequestHandler):
                     rows=local_hub.flow(self.server.workspace, self.rfile.read(length).decode("utf8"))
                 except (OSError,ValueError,RecursionError):
                     raise ReaderError("DataStage 폴더의 JSON 형식과 크기(32MB 이하)를 확인해.") from None
+            elif self.path == "/auto-analysis":
+                rows=analysis_request(self.server,json.loads(self.rfile.read(length)))
             elif self.path == "/analyze":
                 payload=json.loads(self.rfile.read(length))
                 try:

@@ -146,7 +146,7 @@ class Sharing(TestCase):
         self.assertEqual(call("/",False)[0],401)
         self.assertIn(b"window.teamView=true",call("/reader.js")[1])
         self.assertEqual(call("/")[0],200)
-        for url in ["/update","/check-github","/settings","/team","/notes","/probe","/public-repos","/desktop-sessions","/desktop-conversation","/flow","/conversation","/sessions","/analyze"]:
+        for url in ["/update","/check-github","/settings","/team","/notes","/probe","/public-repos","/auto-analysis","/desktop-sessions","/desktop-conversation","/flow","/conversation","/sessions","/analyze"]:
             self.assertEqual(call(url)[0],403)
         local_hub.state(self.state,self.payload())
         self.group["memo"]="second"

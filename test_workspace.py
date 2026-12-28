@@ -86,3 +86,86 @@ class WorkspaceTests(TestCase):
             self.assertEqual(local_hub.state(root)['data'],data)
             self.assertTrue(local_hub.state(root,raw)['conflict'])
             self.assertEqual(local_hub.files(root),[])
+    def test_first_analysis_then_delta(self):
+        import connections
+        import time
+        with TemporaryDirectory() as d, hub.make_server(Path(d)) as server:
+            server.workspace=local_hub.prepare(Path(d)/"vault",Path(d)/"app")
+            server.config.update(url="https://internal.example/chat/completions",model="demo")
+            ids=[f"ses_{i}" for i in range(47)]
+            server.desktop_ids=set(ids)
+            calls=[]
+            transcripts={sid:[dict(role="user",text="original "+sid)] for sid in ids}
+            def gateway(kind,payload,config):
+                calls.append(json.loads(payload))
+                return {"answer":json.dumps(dict(area="DataStage",topic="페이징",confident=True,goal="분할"))}
+            def run(restore=False):
+                req=dict(kind="session_summary",entries=[dict(name="제목",id=i) for i in ids],
+                         areas=["DataStage"],restore=restore)
+                status=hub.analysis_request(server,req)
+                deadline=time.monotonic()+6
+                while not status["done"]:
+                    self.assertLess(time.monotonic(),deadline)
+                    time.sleep(.01)
+                    status=hub.analysis_request(server,{"job":status["job"]})
+                return status
+            with mock.patch("hub.desktop_sessions",side_effect=lambda sid:transcripts[sid]),mock.patch("local_hub.ask",side_effect=gateway):
+                with self.assertRaises(hub.ReaderError):
+                    run()
+                server.auto_analysis=True
+                self.assertTrue(connections.settings(server)["firstAnalysis"])
+                self.assertEqual(run()["processed"],47)
+                self.assertFalse(connections.settings(server)["firstAnalysis"])
+                self.assertEqual(len(calls),47)
+                self.assertEqual(run()["cached"],47)
+                self.assertEqual(len(calls),47)
+                transcripts[ids[0]].append(dict(role="assistant",text="new answer"))
+                ids.append("ses_new")
+                server.desktop_ids.add("ses_new")
+                transcripts["ses_new"]=[dict(role="user",text="new task")]
+                self.assertEqual(run(True)["waiting"],2)
+                self.assertEqual(len(calls),47)
+                status=run()
+                self.assertEqual(status["cached"],46)
+                self.assertEqual(len(calls),49)
+                self.assertIn("new answer",str(calls[-2]["records"]))
+                self.assertNotIn("original",str(calls[-2]["records"]))
+                self.assertTrue(calls[-2]["previous"])
+                self.assertIn("new task",str(calls[-1]["records"]))
+                self.assertFalse(local_hub.files(server.workspace))
+                self.assertFalse(any("original" in p.read_text() for p in (server.workspace/".hub-analysis").iterdir()))
+
+    def test_long_analysis_recovery(self):
+        import threading
+        with TemporaryDirectory() as d:
+            config=dict(url="https://example.invalid",model="model")
+            req=(Path(d),config,"session_summary","ses_0",list(local_hub._segments([
+                dict(role="user",text="start"+"x"*17000+"end")])),dict(areas=["DataStage"]),
+                threading.Event(),lambda *a:None)
+            result=dict(answer=json.dumps(dict(goal="goal",confident=True,area="DataStage",topic="paging")))
+            with mock.patch("local_hub.ask",side_effect=[result,dict(answer="oops")]) as ask:
+                with self.assertRaises(local_hub.InvalidSummary):
+                    local_hub.analyze_cached(*req)
+                self.assertEqual(ask.call_count,2)
+            with mock.patch("local_hub.ask",return_value=result) as ask:
+                self.assertTrue(local_hub.analyze_cached(*req)[0]["confident"])
+                self.assertEqual(ask.call_count,1)
+                sent=ask.call_args.args[1]
+                self.assertIn("end",sent)
+                self.assertNotIn("start",sent)
+                self.assertTrue(local_hub.analyze_cached(*req)[1])
+                self.assertEqual(ask.call_count,1)
+            self.assertFalse(local_hub._summary(result["answer"],["공통코드"])["confident"])
+
+    def test_group_cache(self):
+        import threading
+        with TemporaryDirectory() as d:
+            def analyze(parts):
+                return local_hub.analyze_cached(Path(d),dict(url="https://example.invalid",model="m"),
+                    "work_summary","DataStage / paging",parts,{},threading.Event(),lambda *a:None)
+            with mock.patch("local_hub.ask",return_value=dict(answer="요약")) as ask:
+                self.assertFalse(analyze(["stable","old"])[1])
+                self.assertTrue(analyze(["stable","old"])[1])
+                self.assertFalse(analyze(["stable","new"])[1])
+                self.assertEqual(ask.call_count,2)
+                self.assertNotIn("stable",ask.call_args.args[1])

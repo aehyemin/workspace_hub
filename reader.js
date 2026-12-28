@@ -126,7 +126,7 @@ window.reader = (() => {
     if(page===7||e.target?.matches?.('textarea'))formDirty=true
   });
   function blocked(r){
-    return syncing||r.sharing||r.modified?.length||busy||formDirty||$('dialog').open||mix.unsaved()||localDesk.pending()
+    return running||syncing||r.sharing||r.modified?.length||busy||formDirty||$('dialog').open||mix.unsaved()||localDesk.pending()
   }
   async function checkUpdate(manual=false,background=false){
     if(window.teamView||checking||$('dialog').open)return;
@@ -173,6 +173,7 @@ window.reader = (() => {
     modal('업데이트 적용 완료','<p>새 브라우저 탭이 열리면 기존 탭은 닫아. 열리지 않으면 터미널 주소를 확인하거나 run.bat을 다시 실행해.</p><pre>'+esc(result.backup)+'</pre>')
   }
   async function install(button){
+    if(running)return toast('분석이 끝나거나 중지한 뒤 업데이트해.');
     if(!offer?.stamp||!confirm('신뢰하는 ZIP이고 업무를 저장했다면 확인을 눌러. 허브 실행 코드가 교체돼.'))return;
     button.disabled=true;
     try{await applyUpdate(offer)}catch(e){button.disabled=false;toast(e.message)}
@@ -194,6 +195,8 @@ window.reader = (() => {
       '<small>'+esc(c.keyWarning||'키를 바꾸려면 새 키를 입력해. 저장한 키는 화면에 다시 표시하지 않아.')+'</small>'+
       '<label><input style="width:auto" type="checkbox" name="clear"> 현재 주소의 저장된 키 삭제</label>'+
       input('사내 CA 인증서 경로 · 선택','ca')+
+      '<label><input type="checkbox" name="autoAnalysis" '+(c.autoAnalysis?'checked':'')+'> 사내 모델로 대화 자동 분석</label>'+
+      '<p class="sub">처음에는 연결된 모든 OpenCode 대화 원문을 분석해. 이후 전체 새로고침을 누르면 추가·변경된 내용만 분석해. 업무 종합 시 연결된 GPT 작업 기록과 Git 변경 목록도 위 게이트웨이에 보내. 요약은 허브 자료 폴더에 저장해.</p>'+
       '<h2>Workspace Hub 자동 업데이트</h2><label><input type="checkbox" style="width:auto" name="windowsProxy" '+(c.windowsProxy?'checked':'')+'> Windows 프록시 인증 사용 (407)</label><p class="sub">회사에서 관리하는 Windows 프록시에서만 켜줘. 허브 업데이트와 공개 저장소 자동 조회에 현재 로그인 계정을 사용해. 별도의 비밀번호 입력은 없어. 아래에서 설정을 저장한 뒤 연결을 확인해.</p>'+
       '<label><input type="checkbox" style="width:auto" name="autoUpdate" '+(c.autoUpdate?'checked':'')+'> GitHub에서 새 버전 다운로드 후 자동 재시작</label><p class="sub">호스트 탭에서 시작할 때, 10분마다, 전체 새로고침 때 공개 저장소 aehyemin/workspace_hub의 main ZIP을 확인해. 팀 공유 중이거나 저장하지 않은 작업이 있으면 적용을 보류해.</p>'+
       '<p class="sub">적용하면 화면을 다시 열어. 업무 변경은 먼저 저장해. 폴더 변경 시 기존 파일을 이동하지 않아.</p><button class="primary">설정 저장 후 다시 열기</button> <button type="button" class="outline" onclick="reader.test()">저장된 모델 연결 확인</button><p id="testStatus"></p></form>'+
@@ -205,8 +208,10 @@ window.reader = (() => {
       input('이 IP가 포함된 인증서 경로 · PEM','cert')+input('서버 개인 키 경로 · PEM','key')+'<button class="primary">팀 공유 시작</button></form>')+'</section>'
   }
   async function configure(form){
+    if(running)return toast('통합 맥락에서 분석을 중지한 후 설정을 변경해.');
     const values=Object.fromEntries(new FormData(form));
-    if(!confirm('저장하지 않은 업무 변경은 사라져. 설정을 적용하고 다시 열까?'))return;
+    const note=values.autoAnalysis?'자동 분석에 사용할 서버와 모델을 확인해.\n'+values.url+' · '+values.model+'\n연결된 대화 원문과 GPT 기록, Git 변경 목록이 이 서버로 전송돼.\n':'';
+    if(!confirm(note+'저장하지 않은 업무 변경은 사라져. 설정을 적용하고 다시 열까?'))return;
     try{await input('/settings',JSON.stringify(values));location.reload()}catch(e){toast(e.message)}
   }
   async function probe(form){
@@ -232,13 +237,69 @@ window.reader = (() => {
     try{await input('/analyze',JSON.stringify({kind:'test',content:'Reply OK'}));label.textContent='모델 응답 확인 완료'}
     catch(e){label.textContent=e.message}
   }
+  let running=false,jobKey='',stopRequested=false,modelStatus='';
+  function showModelStatus(message){
+    modelStatus=message;
+    const node=$('#analysisStatus');
+    if(node)node.textContent=message;
+    const btn=$('#analysisStop');if(btn)btn.hidden=!running;
+  }
+  function analysisPanel(){
+    if(!config?.autoAnalysis)return '<p class="sub">현재 키워드로 분류 중 · <button class="link" onclick="go(7)">사내 모델 자동 분석 설정</button></p>';
+    return '<p id="analysisStatus" role="status">'+esc(modelStatus||'사내 모델 대기 중')+'</p>'+
+      '<button id="analysisStop" class="outline" '+(running?'':'hidden')+' onclick="reader.stopAnalysis()">분석 중지</button>';
+  }
+  async function stopAnalysis(){
+    stopRequested=true;
+    showModelStatus('현재 요청이 끝나면 중지해. 완료한 결과는 유지돼.');
+    if(jobKey)try{await input('/auto-analysis',JSON.stringify({job:jobKey,stop:true}))}catch(e){toast(e.message)}
+  }
+  async function runAnalysis(restore){
+    if(running||window.teamView||!config?.autoAnalysis)return;
+    running=true;stopRequested=false;
+    const report=[];
+    try{
+      for(const kind of ['session_summary','work_summary']){
+        const sessions=kind==='session_summary';
+        const entries=sessions?mix.autoSessions():mix.autoWork();
+        if(!entries.length)continue;
+        const label=sessions?'대화':'업무 종합';
+        showModelStatus((restore?'이전 분석 확인 중':'사내 모델 분석 중')+' · '+label+' '+entries.length+'건');
+        const payload={kind,restore,entries,areas:mix.areaNames(),existing:mix.existingNames()};
+        let state=await input('/auto-analysis',JSON.stringify(payload));
+        jobKey=state.job;
+        while(!state.done){
+          showModelStatus((stopRequested?'중지 중':restore?'저장 결과 확인':'사내 모델 분석 중')+' · '+label+' '+state.processed+' / '+state.total+' · '+state.detail);
+          await new Promise(resolve=>setTimeout(resolve,650));
+          state=await input('/auto-analysis',JSON.stringify({job:jobKey,stop:stopRequested}));
+        }
+        jobKey='';
+        for(const result of state.results){
+          const entry=entries[result.index];
+          if(sessions)mix.applySession(entry,result.answer);
+          else mix.applyWork(entry,result.answer);
+        }
+        report.push(label+' '+(state.results.length-state.cached)+'건 분석 · '+state.cached+'건 재사용'+
+          (state.waiting?' · '+state.waiting+'건 갱신 대기':'')+(state.failed?' · '+state.failed+'건 실패 · '+state.error:''));
+        if(state.stopped||stopRequested){report.push('중지됨');break}
+        if(state.processed<state.total){report.push('남은 기록은 다음 전체 새로고침에서 재시도');break}
+      }
+      showModelStatus((report.join(' / ')||'분석 대상 없음')+' · 추가분은 전체 새로고침 때 분석해.');
+    }catch(e){showModelStatus('자동 분석 중단 · '+e.message+' · 전체 새로고침으로 이어서 진행해.')}
+    finally{
+      running=false;jobKey='';showModelStatus(modelStatus);
+      if([0,8].includes(page)||page>=11){
+        if(!$('dialog').open&&!document.activeElement?.matches?.('input,textarea,select'))render()
+      }
+    }
+  }
   let syncing=false,summary='자동 연결 준비 중',initial=true;
   function syncStatus(text){
     summary=text;
     const node=$('#syncStatus');if(node)node.textContent=text;
   }
-  async function sync(full=false,manual=false){
-    if(window.teamView||syncing||!mix.needsSession)return;
+  async function sync(full=false,manual=false,opening=false){
+    if(window.teamView||syncing||running||!mix.needsSession)return;
     syncing=true;
     let total=0,changed=0,failed=0,problem='',git=0;
     try{
@@ -278,15 +339,22 @@ window.reader = (() => {
       if(manual)toast(summary+(updateIssue?' · 허브 업데이트 오류는 설정에서 확인':''))
     }catch(e){syncStatus('자동 연결 확인 필요 · '+e.message)}
     finally{syncing=false}
+    if(config?.autoAnalysis&&(manual||opening)){
+      await runAnalysis(!manual&&!config.firstAnalysis)
+    }else if(config?.autoAnalysis&&!running&&(changed||git)){
+      showModelStatus('새 기록이 있어. 전체 새로고침을 누르면 추가분을 분석해.')
+    }
   }
   async function setup(){
     if(window.teamView){go(8);return}
+    try{config=await input('/settings','')}catch(e){toast(e.message)}
     if(mix.needsSession&&typeof setInterval==='function'){
-      sync(true);
+      sync(true,false,true);
       let tick=0;
       setInterval(()=>sync(++tick%5===0),120000);
     }
-    try{config=await input('/settings','');if(active()&&!current&&!busy&&!error&&sessions?.length===0)draw();if(config.vault)await mix.scan(config.vault);if(page===7)render();
+    if(!config)return;
+    try{if(active()&&!current&&!busy&&!error&&sessions?.length===0)draw();if(config.vault)await mix.scan(config.vault);if(page===7)render();
       if(config.autoUpdate){checkUpdate(false,true);setInterval(()=>checkUpdate(false,true),600000)}}catch(e){toast(e.message)}
   }
   function mount() {
@@ -312,6 +380,7 @@ window.reader = (() => {
     input,setup,sync,updateIssue:()=>updateIssue,syncStatus:()=>summary,isSyncing:()=>syncing,checkUpdate,install,panel,configure,team,probe,test,connect(){if(current&&!error&&!busy)mix.attachSession(current,messages)},
     refresh(){
       if(window.teamView)return mix.reload();
+      if(running)return toast('사내 모델 분석 중 · 통합 맥락에서 진행 상황을 확인해.');
       checkUpdate();
       if(mix.connected())mix.scan();
       if(busy) return toast('세션을 읽고 있어.');

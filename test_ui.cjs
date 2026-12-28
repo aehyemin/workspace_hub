@@ -196,3 +196,39 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert.equal(get('#updateIssue').textContent,'');
  console.log('Update status OK');
 })();
+
+// The timer may load new records, but only first setup and manual refresh invoke analysis.
+(async()=>{
+ const nodes={},get=s=>nodes[s]??={innerHTML:'',style:{},addEventListener(){},classList:{remove(){}}};
+ let requests=[],tick;
+ const ui={document:{querySelector:get,addEventListener(){}},scrollTo(){},setTimeout(){},clearTimeout(){},
+   setInterval(f,ms){if(ms===120000)tick=f},
+   fetch:async(url,opts)=>({ok:true,json:async()=>{
+     if(url==='/settings')return {autoAnalysis:true,firstAnalysis:true};
+     if(url==='/desktop-sessions')return [{id:'ses_test',title:'페이징',updated:1}];
+     if(url==='/desktop-conversation')return [{role:'user',text:'테스트'}];
+     if(url==='/public-repos')return [];
+     if(url==='/auto-analysis'){
+       const p=JSON.parse(opts.body);requests.push(p);
+       return {done:true,job:'abc',processed:1,total:1,cached:0,results:[{index:0,answer:p.kind==='session_summary'?
+        {area:'공통코드',topic:'판별',goal:'분석',confident:true,result:'확인'}:'종합 결과'}]};
+     }
+     throw Error('unexpected '+url);
+   }})};
+ ui.window=ui;vm.createContext(ui);
+ const ev=s=>vm.runInContext(s,ui);
+ ev(fs.readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0]);
+ ev(fs.readFileSync('reader.js','utf8').split('if(!window.teamView)go(2);')[0]);
+ const m=ev('mix');
+ await ui.reader.setup();await new Promise(r=>setImmediate(r));
+ assert.equal(requests.length,2);
+ assert.equal(requests[0].restore,false);
+ assert.equal(requests[1].entries[0].name,'공통코드 / 판별');
+ assert(requests[1].entries[0].content.join('').includes('확인'));
+ m.open(2);assert(m.view().includes('종합 결과'));
+ await tick();assert.equal(requests.length,2);
+ m.move(0,1);
+ await ui.reader.sync(true,true);
+ assert.equal(requests[3].entries[0].name,'DataStage / 페이징');
+ console.log('Manual refresh and classification OK');
+})();
