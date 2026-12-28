@@ -33,6 +33,7 @@ def init(server):
     server.lock = threading.RLock()
     server.team = None
     server.auto_update=False
+    server.windows_proxy=False
     server.pending=None
     server.saved_key = False
     server.key_warning = ""
@@ -44,7 +45,7 @@ def init(server):
 
 def settings(server):
     t = server.team
-    return dict(autoUpdate=server.auto_update,project=str(server.folder),workspace=str(server.workspace or ""),
+    return dict(windowsProxy=server.windows_proxy,autoUpdate=server.auto_update,project=str(server.folder),workspace=str(server.workspace or ""),
                 vault=str(server.vault or ""),url=server.config["url"],model=server.config["model"],
                 ca=server.config["ca"],hasKey=bool(server.config["token"]),
                 persistent=key_store.AVAILABLE,savedKey=server.saved_key,keyWarning=server.key_warning,
@@ -66,12 +67,13 @@ def configure(server, values, app, persist=True):
     config["token"] = values.get("token","") or (server.config["token"] if reuse and not values.get("clear") else "")
     workspace = local_hub.prepare(workspace,app)
     auto=values.get("autoUpdate") in (True,"on")
+    proxy=values.get("windowsProxy") in (True,"on")
     saved = reuse and server.saved_key
     if persist:
         dest = settings_file()
         if any((d/".git").exists() for d in (dest.parent,*dest.parent.parents)):
             raise ValueError("settings path")
-        public = dict(autoUpdate=auto,project=str(folder),vault=str(vault or ""),workspace=str(workspace),
+        public = dict(windowsProxy=proxy,autoUpdate=auto,project=str(folder),vault=str(vault or ""),workspace=str(workspace),
                       url=config["url"],model=config["model"],ca=config["ca"])
         with tempfile.NamedTemporaryFile(dir=dest.parent,delete=False) as f:
             f.write(json.dumps(public).encode())
@@ -100,6 +102,7 @@ def configure(server, values, app, persist=True):
             saved=bool(config["token"])
         except (key_store.StoreError,OSError,UnicodeError):
             server.key_warning="저장한 키를 불러오지 못했어. Windows 자격 증명 관리자를 확인해."
+    server.windows_proxy=proxy
     server.auto_update=auto
     server.pending=None
     server.saved_key=saved

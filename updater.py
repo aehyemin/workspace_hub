@@ -101,6 +101,15 @@ def diagnostic(error, stage):
             return "REFUSED · 다운로드 연결 거부"
         if "407 Proxy Authentication Required" in str(reason):
             return "HTTP 407 · 사내 프록시 인증 필요"
+        specific={
+            "system proxy":"PROXY_NONE · Windows가 이 주소에 사용할 프록시를 지정하지 않았어.",
+            "windows proxy":"WINDOWS · Windows 호스트에서만 통합 인증을 사용할 수 있어.",
+            "powershell":"POWERSHELL · Windows PowerShell 실행 권한이나 정책을 확인해.",
+            "windows tls":"TLS · 사내 인증서 또는 보안 연결 설정을 확인해.",
+            "proxy request":"PROXY · Windows 프록시 연결 실패 · 사내망 설정을 확인해."
+        }
+        if str(reason) in specific:
+            return specific[str(reason)]
         if str(reason)=="redirect":
             return "REDIRECT · 허용된 GitHub ZIP 주소 외의 경로로 이동 요청"
         if str(reason)=="ZIP too large":
@@ -180,6 +189,95 @@ class GitHubRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req,fp,code,msg,headers,newurl)
 
 
+# Windows PowerShell uses .NET Framework's current-user Internet Options.
+# Credentials belong only to the selected system proxy, never the origin.
+WINDOWS_DOWNLOAD = r"""
+$ErrorActionPreference = 'Stop'
+try {
+    $url = [Uri]'https://github.com/aehyemin/workspace_hub/archive/refs/heads/main.zip'
+    $expected = 'https://codeload.github.com/aehyemin/workspace_hub/zip/refs/heads/main'
+    $systemProxy = [System.Net.WebRequest]::GetSystemWebProxy()
+    for ($step = 0; $step -lt 2; $step++) {
+        $endpoint = $systemProxy.GetProxy($url)
+        if (!$endpoint -or $endpoint -eq $url -or $endpoint.Scheme -notin @('http','https')) { exit 21 }
+        $proxy = [System.Net.WebProxy]::new($endpoint)
+        $proxy.Credentials = [System.Net.CredentialCache]::DefaultNetworkCredentials
+        $req = [System.Net.WebRequest]::CreateHttp($url)
+        $req.Proxy = $proxy
+        $req.AllowAutoRedirect = $false
+        $req.Timeout = 14000
+        $req.ReadWriteTimeout = 14000
+        $req.UserAgent = 'WorkspaceHub-Update'
+        $response = $req.GetResponse()
+        try {
+            $status = [int]$response.StatusCode
+            if ($status -in @(301,302,303,307,308)) {
+                if ($step -ne 0 -or $response.Headers['Location'] -ne $expected) { exit 22 }
+                $url = [Uri]$expected
+                continue
+            }
+            if ($status -ne 200) { exit $status }
+            $stream = $response.GetResponseStream()
+            $outStream = [Console]::OpenStandardOutput()
+            $buffer = New-Object byte[] 65536
+            $total = 0
+            while (($n = $stream.Read($buffer,0,$buffer.Length)) -gt 0) {
+                $total += $n
+                if ($total -gt 12582912) { exit 23 }
+                $outStream.Write($buffer,0,$n)
+            }
+            $outStream.Flush()
+            exit 0
+        } finally { $response.Close() }
+    }
+} catch {
+    $ex = $_.Exception
+    while ($ex) {
+        if ($ex -is [System.Net.WebException]) {
+            if ($ex.Response) { exit ([int]$ex.Response.StatusCode) }
+            if ($ex.Status -eq 'Timeout') { exit 24 }
+            if ($ex.Status -in @('TrustFailure','SecureChannelFailure')) { exit 25 }
+            if ($ex.Status -in @('NameResolutionFailure','ProxyNameResolutionFailure')) { exit 26 }
+        }
+        if ($ex.Message -match '\b407\b') { exit 407 }
+        $ex = $ex.InnerException
+    }
+    exit 27
+}
+"""
+
+
+def windows_download():
+    import subprocess
+    if os.name!="nt":
+        raise ValueError("windows proxy")
+    exe=Path(os.environ["SystemRoot"])/"System32"/"WindowsPowerShell"/"v1.0"/"powershell.exe"
+    try:
+        result=subprocess.run([str(exe),"-NoProfile","-NonInteractive","-Command",WINDOWS_DOWNLOAD],
+                              stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+                              timeout=40,creationflags=subprocess.CREATE_NO_WINDOW)
+    except subprocess.TimeoutExpired:
+        raise TimeoutError() from None
+    except OSError:
+        raise ValueError("powershell") from None
+    return windows_result(result.returncode,result.stdout)
+
+
+def windows_result(code,raw):
+    if 400<=code<600:
+        raise urllib.error.HTTPError(URL,code,"HTTP",{},None)
+    if code==24:
+        raise TimeoutError()
+    if code==26:
+        raise socket.gaierror()
+    if code==23 or len(raw)>MAX:
+        raise ValueError("ZIP too large")
+    if code:
+        raise ValueError({21:"system proxy",22:"redirect",25:"windows tls",
+                          27:"proxy request"}.get(code,"powershell"))
+    return raw
+
+
 def download():
     opener=urllib.request.build_opener(GitHubRedirect())
     with opener.open(URL,timeout=12) as response:
@@ -196,7 +294,7 @@ def check(server,app,online):
     if online:
         stage="download"
         try:
-            raw=download()
+            raw=windows_download() if getattr(server,"windows_proxy",False) else download()
             stage="zip"
             meta,package=unpack(raw)
             info["connected"]=True
@@ -208,7 +306,11 @@ def check(server,app,online):
                     stamp=secrets.token_hex(32),digest=sha(raw))
                 server.pending=(info,current,package)
         except Exception as error:
-            info.update(connected=False,diagnostic=diagnostic(error,stage))
+            message=diagnostic(error,stage)
+            if message.startswith("HTTP 407"):
+                message+=(" · Windows 로그인 인증도 거부됨. 사내 IT에 프록시 인증 방식 확인"
+                          if getattr(server,"windows_proxy",False) else " · 설정에서 Windows 프록시 인증을 켜고 저장해.")
+            info.update(connected=False,diagnostic=message)
     return info
 
 

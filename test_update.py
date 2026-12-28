@@ -85,7 +85,7 @@ class UpdateTests(TestCase):
     def test_windows_key_lifecycle(self):
         path=self.app.parent/'config.json'
         values=dict(project=str(self.app),workspace=str(self.work),url='https://example.invalid/chat',
-                    model='demo',token='secret-test',autoUpdate='on')
+                    model='demo',token='secret-test',autoUpdate='on',windowsProxy='on')
         stored={}
         def vault(c,token=None):
             k=key_store.target(c)
@@ -99,6 +99,7 @@ class UpdateTests(TestCase):
             connections.init(self.server)
             connections.restore(self.server,self.app)
             self.assertTrue(self.server.auto_update)
+            self.assertTrue(self.server.windows_proxy)
             self.assertEqual(self.server.config['token'],'secret-test')
             values.update(token='',clear=True)
             connections.configure(self.server,values,self.app)
@@ -137,3 +138,19 @@ class UpdateTests(TestCase):
         r=updater.check(self.server,self.app,False)
         self.assertTrue(r['localErrors'][0].startswith('HASH'))
         self.assertNotIn('next',r)
+
+    def test_proxy_is_explicit_and_still_validates(self):
+        self.server.windows_proxy=True
+        with mock.patch('updater.download') as plain, mock.patch('updater.windows_download') as proxied:
+            proxied.return_value=archive(release(2))
+            self.assertTrue(updater.check(self.server,self.app,True)['online'])
+            proxied.return_value=b'<html>gateway</html>'
+            self.assertTrue(updater.check(self.server,self.app,True)['diagnostic'].startswith('HTML'))
+            self.assertIsNone(self.server.pending)
+            plain.assert_not_called()
+
+    def test_proxy_errors(self):
+        for status,code in [(407,'HTTP 407'),(21,'PROXY_NONE'),(22,'REDIRECT'),(24,'TIMEOUT'),(25,'TLS')]:
+            with self.assertRaises(Exception) as caught:
+                updater.windows_result(status,b'')
+            self.assertTrue(updater.diagnostic(caught.exception,'download').startswith(code))
