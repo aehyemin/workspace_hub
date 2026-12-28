@@ -71,7 +71,7 @@ function tabs(a){return '<div class="tabs">'+a.map((x,i)=>'<button class="'+(fil
 function list(a,fn,test=()=>true){return a.map((x,i)=>test(x,i)?fn(x,i):'').join('')||empty}
 function task(t,i){return `<div class="item task"><button aria-label="완료 상태 변경" class="check ${t[3]?'checked':''}" onclick="toggle(${i})">${t[3]?icon('check',14):''}</button><span class="grow"><button class="${t[3]?'done':''}" onclick="taskInfo(${i})">${esc(t[0])}</button></span><small class="projectlabel">${dot(t[1])} ${work[t[1]][0]}</small><small class="${t[2]=='오늘'&&!t[3]?'orange':''}">${t[3]?'완료':esc(t[2])}</small></div>`}
 function toggle(i){tasks[i][3]=!tasks[i][3];render()}
-function taskInfo(i){let t=tasks[i];modal('작업 상세','<strong>'+esc(t[0])+'</strong><p>'+esc(t[5])+'</p><p>'+work[t[1]][0]+' · '+projects[t[1]]+' · '+esc(t[2])+' · '+t[4]+'</p><button class="primary" onclick="toggle('+i+');closeBox()">'+(t[3]?'다시 열기':'완료 처리')+'</button>')}
+function taskInfo(i){let t=tasks[i];modal('작업 상세','<strong>'+esc(t[0])+'</strong><p>'+esc(t[5])+'</p><p>'+work[t[1]][0]+' · '+projects[t[1]]+' · '+esc(t[2])+' · '+esc(t[4])+'</p><button class="primary" onclick="toggle('+i+');closeBox()">'+(t[3]?'다시 열기':'완료 처리')+'</button>')}
 function update(u,i){return `<button class="item update" onclick="detail(${i})"><span class="icon" style="background:${colors[u[1]]}20;color:${['#4378b0','#785ab2','#a36a17'][u[1]]}">${icon('git')}</span><span class="grow"><b>${u[0]}</b> <small> · ${projects[u[1]]}</small>${u[7]?'':'<i class="blue"></i>'}<div>${u[3]}</div></span><time>${u[2]}</time>${icon('next',15)}</button>`}
 function newTask(idx=-1){let u=updates[idx];modal('새 할 일',`<form onsubmit="saveTask(event,${idx})">할 일<input name="title" maxlength="140" required pattern=".*\\S.*" value="${u?u[4]:''}" placeholder="무엇을 해야 하나요?">프로젝트<select name="project">${projects.map((p,i)=>'<option value="'+i+'" '+(i===(u?u[1]:page-11)?'selected':'')+'>'+p+'</option>').join('')}</select>기한<input type="date" name="due" value="2026-12-28"><button class="primary">등록</button></form>`)}
 function saveTask(e,i){e.preventDefault();let f=new FormData(e.target),d=f.get('due');tasks.unshift([f.get('title').trim(),+f.get('project'),d==='2026-12-28'?'오늘':d||'미정',false,i<0?'직접 입력':'팀 업데이트',i<0?'직접 등록한 할 일':updates[i][0]+' · '+updates[i][3]]);closeBox();go(1);toast('할 일을 등록했어요.')}
@@ -119,6 +119,7 @@ function toggleSide(){
 try{if(localStorage.getItem('hub-collapsed')==='1')document.body.classList.add('collapsed')}catch{}
 function refreshHub(){
   $('aside').classList.remove('open');
+  if(window.teamView)return mix.reload();
   if(window.reader){localDesk.refresh();return window.reader.refresh()}
   render();toast('예시 화면을 갱신했어. 실제 파일은 읽지 않아.')
 }
@@ -249,10 +250,10 @@ const repos=(()=>{
       if(who&&r.who!==who)return '';
       const status=!r.files?'ZIP 대기':r.first?'첫 ZIP · 비교 기준':r.changes.length+'개 파일 변경';
       const summary=r.changes?.slice(0,3).map(([n,t])=>n+' '+t).join(' · ')||'';
-      return `<section class="panel" style="overflow-wrap:anywhere"><div class="flex"><b class="green">${esc(r.area)}</b>${badge(r.who)}<small class="right">${status}</small></div>
+      return `<section class="panel" style="overflow-wrap:anywhere"><div class="flex"><b class="green">${esc(r.area)}</b>${badge(esc(r.who))}<small class="right">${status}</small></div>
       <h3>${esc(r.repo)} ${r.folder?' / '+esc(r.folder):''}</h3>
       ${summary?'<p>'+esc(summary)+'</p>':''}
-      ${!compact&&r.changes?.length?'<details><summary>변경 파일 전체</summary>'+r.changes.map(([n,t])=>'<p>'+badge(t)+' '+esc(n)+'</p>').join('')+'</details>':''}
+      ${!compact&&r.changes?.length?'<details><summary>변경 파일 전체</summary>'+r.changes.map(([n,t])=>'<p>'+badge(esc(t))+' '+esc(n)+'</p>').join('')+'</details>':''}
       <div class="flex">${link(r)}${compact?'':'<button class="outline" onclick="mix.git('+i+')">업무에 연결 · '+esc(mix.groupName())+'</button>'}${compact?'':`<button class="outline" onclick="repos.form(${i})">수정</button><input type="file" accept=".zip" style="display:none" id="zip${i}" onchange="repos.load(${i},this.files[0]);this.value=''"><button class="outline" onclick="$('#zip${i}').click()">ZIP 선택</button>`}</div>
       ${!compact&&r.changes?.length?'<button class="outline" onclick="repos.review('+i+')">사내 모델 변경 검토</button>':''}
       ${!compact&&r.answer?'<pre>'+esc(r.answer)+'</pre>':''}
@@ -292,10 +293,26 @@ function versionPlan(rows){
     const top=candidates[0];
     const same=candidates.length>1&&top.hash&&candidates.every(v=>v.hash===top.hash);
     const uncertain=candidates.some(v=>['missing','mismatch','unchecked'].includes(v.check));
-    const fork=candidates.some((v,i)=>v.base_sha256&&candidates.some((w,j)=>i!==j&&v.base_sha256===w.base_sha256&&v.hash&&w.hash&&v.hash!==w.hash));
-    const unknown=candidates.some(v=>!v.ts)||candidates.filter(v=>v.ts===top.ts).length>1;
-    const status=uncertain?'ZIP 대조 필요':same?'내용 동일':fork?'분기 확인':candidates.length===1?'단일 기록':unknown?'시각 확인 필요':'최신 수정';
-    return {path,candidates,status,current:['단일 기록','최신 수정','내용 동일'].includes(status)?top:null};
+    const children=new Map(), parents=new Map();
+    let fork=false, incomplete=false;
+    for(const v of candidates){
+      const base=String(v.base_sha256||'').toLowerCase();
+      if(!v.hash)incomplete=true;
+      if(!base||base===v.hash)continue;
+      if(!/^[0-9a-f]{64}$/.test(base)||!v.hash){incomplete=true;continue}
+      if(children.has(base)&&children.get(base)!==v.hash)fork=true;
+      if(parents.has(v.hash)&&parents.get(v.hash)!==base)incomplete=true;
+      children.set(base,v.hash);parents.set(v.hash,base)
+    }
+    const hashes=new Set(candidates.map(v=>v.hash));
+    const tips=[...hashes].filter(h=>!children.has(h));
+    const seen=new Set();
+    let h=tips[0];
+    while(h&&hashes.has(h)&&!seen.has(h)){seen.add(h);h=parents.get(h)}
+    const proven=!incomplete&&tips.length===1&&seen.size===hashes.size;
+    const status=uncertain?'ZIP 대조 필요':same?'내용 동일':fork?'분기 확인':candidates.length===1?'단일 기록':proven?'기반 버전 확인':'기반 확인 필요';
+    const current=proven?candidates.find(v=>v.hash===tips[0]):top;
+    return {path,candidates,status,current:['단일 기록','기반 버전 확인','내용 동일'].includes(status)?current:null};
   });
 }
 function nowSummary(rows,name){
@@ -326,13 +343,14 @@ const mix=(()=>{
     return j
   }
   function route(r,j){
+    delete groups[j].analysis;
     const row=groups[j].items.findIndex(v=>v.id===r.id&&v.type===r.type);
     if(row<0)groups[j].items.push(r);else groups[j].items[row]=r;
     localDesk.reset()
   }
   function move(i,j){
     if(!groups[j]||j===group)return;
-    route(items().splice(i,1)[0],j);
+    delete groups[group].analysis;route(items().splice(i,1)[0],j);
     render()
   }
   function organize(){
@@ -375,7 +393,7 @@ const mix=(()=>{
   function tags(rows){return [...new Set(rows.flatMap(r=>systemTags(source(r))))].map(t=>badge('#'+t)).join(' ')}
   function manager(){
     return '<section class="panel"><h2>업무 카테고리</h2>'+areas.map(a=>badge(esc(a))).join(' ')+
-      '<form class="flex" onsubmit="event.preventDefault();mix.addArea(this.elements.area.value)"><input class="grow" name="area" required maxlength="32" placeholder="새 카테고리 이름"><button class="outline">추가</button></form><small>통합 맥락에서 로컬 저장을 눌러야 다음 실행에도 유지돼.</small></section>'
+      '<form class="flex" onsubmit="event.preventDefault();mix.addArea(this.elements.area.value)"><input class="grow" name="area" required maxlength="32" placeholder="새 카테고리 이름"><button class="outline">추가</button></form><small>통합 맥락에서 업무 저장을 눌러야 다음 실행에도 유지돼.</small></section>'
   }
   function addArea(value){
     const a=value.trim();
@@ -385,12 +403,40 @@ const mix=(()=>{
   function navigation(){
     return areas.map((a,i)=>'<button class="'+(page===11+i?'active':'')+'" onclick="go('+(11+i)+')">'+(i<2?dot(i):icon('folder'))+esc(a)+'</button>').join('')
   }
+  let handoffs={};
+  function plans(){
+    const result={};
+    groups.forEach((g,i)=>{
+      if(!i||!g.handoff)return;
+      result[i]=versionPlan(g.items).map(p=>({path:p.path,status:p.status,current:p.current?p.candidates.indexOf(p.current):null,
+        versions:p.candidates.map(v=>({source:v.r.type,record:g.items.indexOf(v.r)+1,sha256:v.hash||null,base_sha256:v.base_sha256||null,modified_at:v.modified_at||null,zip:v.check||null}))}))
+    });
+    return result
+  }
+  function collaboration(){
+    if(!group)return '';
+    const g=groups[group],info=handoffs[group];
+    return '<section class="panel"><div class="flex"><b class="grow">공동 작업 메모</b><button class="outline" onclick="mix.edit()">편집</button></div><pre>'+esc(g.memo||'진행 상황과 다음 작업을 남겨.')+'</pre>'+
+      (g.analysis?'<details><summary>사내 모델 종합 의견</summary><pre>'+esc(g.analysis)+'</pre></details>':'')+
+      (window.reader&&!window.teamView?'<div class="flex"><label><input style="width:auto" type="checkbox" '+(g.handoff?'checked':'')+' onchange="mix.enable(this.checked)"> 저장할 때 OpenCode 인계 파일 갱신</label></div>'+
+      (g.handoff?'<p class="sub">업무 전용 폴더에서 사내 OpenCode를 시작해. 기존 프로젝트 파일은 수정하지 않아.</p><pre>'+esc(info?.error||(info?.path?'Set-Location -LiteralPath \x27'+info.path.replaceAll("'","''")+'\x27\nopencode':'저장하면 실행 경로가 표시돼.'))+'</pre>':''):'')+'</section>'
+  }
+  function edit(){
+    modal('공동 작업 메모','<textarea style="width:100%;height:34vh" id="sharedMemo" maxlength="20000">'+esc(groups[group].memo||'')+'</textarea><button class="primary" onclick="mix.memo()">적용 후 업무 저장</button>')
+  }
+  async function diff(){
+    const a=$('#leftCode').files[0],b=$('#rightCode').files[0];
+    if(!a||!b||a.size+b.size>38000)return toast('두 텍스트 파일 합계 38KB 이내로 선택해.');
+    const text='GPT · '+a.name+'\n'+await a.text()+'\nOpenCode · '+b.name+'\n'+await b.text();
+    closeBox();localDesk.review('diff',-1,text)
+  }
   let revision=null;
   async function restore(){
     try{
       const res=await reader.input('/state','');
       if(res.data){
         const saved=res.data;
+        if(Array.isArray(saved.tasks)&&saved.tasks.every(t=>Array.isArray(t)&&[0,1].includes(t[1])&&t.length===6))tasks.splice(0,tasks.length,...saved.tasks);
         if(groups.length!==1||items().length||repos.data.length)return toast('입력한 내용이 있어 복원을 멈췄어. 새로고침 후 다시 열어.');
         const records=saved.repos.map(r=>({...r,files:r.files?new Map(r.files):null,loading:false}));
         for(const g of saved.groups)for(const r of g.items){
@@ -401,19 +447,29 @@ const mix=(()=>{
         groups.splice(0,groups.length,...saved.groups);group=saved.group||0;
         if(groups[0].name!=='미분류'){groups.unshift({name:'미분류',items:[]});group++}
         for(const a of saved.areas||[])if(typeof a==='string'&&a&&!areas.includes(a))areas.push(a);
-        if([0,3,7,8].includes(page)||page>=11)render()
+        if([0,1,3,7,8].includes(page)||page>=11)render()
       }
-      revision=res.revision
+      revision=res.revision;handoffs=res.handoffs||{};if(page===8)render()
     }catch(e){toast(e.message)}
+  }
+  async function checkUpdates(){
+    if(!revision||document.hidden)return;
+    try{
+      const rev=await reader.input('/revision','');
+      if(rev!==revision){
+        const el=$('.navfoot');
+        if(el)el.innerHTML='<button class="link" onclick="mix.reload()">새 저장본 열기</button>'
+      }
+    }catch{}
   }
   async function saveLocal(){
     if(!revision)return toast('로컬 저장소 연결 상태를 확인해.');
     try{
-      const data={group,areas,groups:groups.map(g=>({...g,items:g.items.map(r=>({...r,refIndex:repos.data.indexOf(r.repoRef),repoRef:undefined}))})),
+      const data={group,areas,tasks,groups:groups.map(g=>({...g,items:g.items.map(r=>({...r,refIndex:repos.data.indexOf(r.repoRef),repoRef:undefined}))})),
         repos:repos.data.map(r=>({...r,files:r.files?[...r.files]:null,answer:undefined}))};
-      const res=await reader.input('/state',JSON.stringify({revision,data}));
-      if(res.conflict)return toast('다른 탭에서 저장했어. 기존 파일을 유지했어.');
-      revision=res.revision;toast('모든 업무 묶음을 로컬에 저장했어.')
+      const res=await reader.input('/state',JSON.stringify({revision,data,plans:plans()}));
+      if(res.conflict)return modal('다른 사람이 먼저 저장했어','<p>내 변경은 이 화면에만 남아 있어. 필요한 내용을 복사한 뒤 최신 저장본을 열어.</p><pre>'+esc(groups[group].memo||'')+'</pre><button class="outline" onclick="location.reload()">저장본 다시 열기</button>');
+      revision=res.revision;handoffs=res.handoffs||{};render();toast(Object.values(handoffs).some(v=>v.error)?'업무 저장 완료 · 인계 파일 확인 필요':'업무 저장 완료')
     }catch(e){toast('저장 실패 · 용량(32MB)과 폴더를 확인해.')}
   }
   function put(entry){
@@ -438,6 +494,7 @@ const mix=(()=>{
     const done=[...values(x.completed),...values(x.verified)];
     const todo=[...values(x.remaining),...values(x.pending),...values(x.next_actions)];
     const decisions=values(x.decisions);
+    const discussion=values(x.discussion),rejected=values(x.rejected),validation=values(x.validation);
     const hashes=x.sha256&&typeof x.sha256==='object'?x.sha256:{};
     const meta=Array.isArray(x.artifacts)?x.artifacts.map(v=>typeof v==='string'?{path:v}:v).filter(v=>plain(v?.path)):[];
     const paths=[...new Set([...Object.keys(hashes),...meta.map(v=>v.path)])];
@@ -448,7 +505,7 @@ const mix=(()=>{
     });
     if(!goal&&!versions.length&&!done.length&&!todo.length&&!decisions.length)return nested;
     return [{type:'ChatGPT',id:(plain(x.task_id)||title)+'|'+(plain(x.source_commit)||file)+'|'+JSON.stringify(versions)+'|'+goal,
-      title,repo:repos.parse(plain(x.repository)),commit:repos.sha(x.source_commit),versions,goal,done,todo,decisions,risks:values(x.risks),text:JSON.stringify(x,null,2)},...nested];
+      title,repo:repos.parse(plain(x.repository)),commit:repos.sha(x.source_commit),versions,goal,done,todo,decisions,discussion,rejected,validation,risks:values(x.risks),text:JSON.stringify(x,null,2)},...nested];
   }
   async function addFile(f){
     if(!f)return;
@@ -529,7 +586,7 @@ const mix=(()=>{
   }
   function versionsHTML(a,rows){
     if(!a.plan.length)return '<div class="soft">비교할 파일 변경 기록이 없어. 아래 대화는 참고용이야.</div>';
-    return heading('파일별 기준 버전')+a.plan.map(p=>{
+    return heading('파일별 기준 버전')+(a.warnings.length&&!window.teamView?'<button class="outline" onclick="mix.compare()">두 코드 파일 비교</button>'+localDesk.answer('diff'):'')+a.plan.map(p=>{
       const w=p.current;
       const latest=w?'<b>'+w.r.type+'</b> · '+esc(cut(w.summary||w.r.goal||w.r.title,160)):'서로 다른 기록을 확인하기 전까지 기준 버전을 정하지 않아.';
       return '<section class="panel" style="overflow-wrap:anywhere"><div class="flex"><strong class="grow">'+esc(p.path)+'</strong>'+badge(p.status)+'</div><p>'+latest+'</p><details><summary style="cursor:pointer">근거 '+p.candidates.length+'건</summary>'+
@@ -543,7 +600,7 @@ const mix=(()=>{
     const rows=items(),types=new Set(rows.map(r=>r.type)),g=rows.filter(r=>r.type==='ChatGPT'),o=rows.filter(r=>r.type==='OpenCode'),n=rows.filter(r=>r.type==='Obsidian');
     const a=nowSummary(rows,groups[group].name);
     const findings=[],pending=[],decisions=[];
-    const old=r=>a.plan.some(p=>p.candidates.some(v=>v.r===r))&&!a.plan.some(p=>p.current?.r===r);
+    const old=r=>a.plan.some(p=>p.current&&p.candidates.some(v=>v.r===r))&&!a.plan.some(p=>p.current?.r===r);
 
     const line=(r,text)=>({r,text});
     for(const r of g){
@@ -589,7 +646,8 @@ const mix=(()=>{
     return `<h1>통합 맥락</h1><p class="lead">같은 업무의 기록을 연결하면 계획과 실행 결과를 한곳에서 볼 수 있어.</p>
     <div class="flex" style="margin:18px 0"><select class="grow" style="margin:0" aria-label="업무 선택" onchange="mix.choose(this.selectedIndex)">${groups.map((g,i)=>'<option '+(group===i?'selected':'')+'>'+esc(g.name)+' ('+g.items.length+')</option>').join('')}</select><button class="outline" onclick="mix.newGroup()">＋ 세부 업무</button></div>
     <div class="flex"><input type="file" id="gptFile" style="display:none" accept=".json,.zip" onchange="mix.addFile(this.files[0]);this.value=''"><button class="outline" onclick="$('#gptFile').click()">＋ GPT 기록</button><button class="outline" onclick="mix.pick(1)">＋ OpenCode 대화</button><button class="outline" onclick="mix.pick(3)">＋ Obsidian 메모</button><button class="outline" onclick="go(7)">＋ Git</button><button class="outline" onclick="mix.docs()">＋ 로컬 문서</button><button class="outline" onclick="go(11);filter=2;render()">＋ Flow</button></div>
-    <p class="sub">${window.reader?'<button class="primary" onclick="mix.saveLocal()">로컬 저장</button> 모든 묶음의 대화·메모 사본과 저장소 목록을 .hub-state.json에 저장해. 저장 전 변경은 새로고침하면 사라져.':'미리보기에서는 새로고침하면 연결이 초기화돼.'}</p>
+    <p class="sub">${window.reader?'<button class="primary" onclick="mix.saveLocal()">업무 저장</button> <button class="outline" onclick="mix.reload()">최신 저장본 열기</button> 팀 공유 시 저장된 모든 대화·메모 사본이 팀에 보여.':'미리보기에서는 새로고침하면 연결이 초기화돼.'}</p>
+    ${collaboration()}
     ${group===0?`<div class="soft">미분류에서 연결하면 업무 단서가 뚜렷한 자료는 자동으로 분류해. 특정 업무를 선택하면 거기에 직접 연결해.${items().length?`<p><button class="outline" onclick="mix.organize()">규칙으로 재분류</button> <button class="outline" onclick="localDesk.review('classify')">사내 모델로 분류 · 최대 12건</button></p>`:''}</div>`:''}
     ${group===0?groups.map((g,i)=>i&&g.items.length?'<button class="homejump" onclick="mix.open('+i+')"><strong class="grow">'+esc(g.name)+'</strong>'+g.items.length+'건 '+icon('next')+'</button>':'').join(''):''}
     ${items().length?synthesis():groups.some(g=>g.items.length)?'<p class="lead">이곳에 연결된 기록이 없어.</p>':`<div class="soft"><b>첫 기록 연결하기</b><p>개인 GPT가 정리한 .agent/review.json 또는 context.json을 골라. OpenCode 대화와 메모는 run.bat 실행 후 연결할 수 있어.</p></div>
@@ -598,10 +656,17 @@ const mix=(()=>{
   }
   function preview(){
     const a=nowSummary(items(),groups[group].name);
-    return JSON.stringify({task:groups[group].name,area:a.area,versions:a.current,unresolved:a.warnings,
+    return JSON.stringify({task:groups[group].name,area:a.area,memo:groups[group].memo,versions:a.current,unresolved:a.warnings,
       sources:items().map(r=>({name:r.title,source:r.type,excerpt:r.text.length>5500?r.text.slice(0,2100)+' … 중간 생략 … '+r.text.slice(-3300):r.text}))},null,2);
   }
-  return {view,areaNames:()=>areas,project,navigation,manager,addArea,modelInput,applyModel,move,organize,
+  return {view,diff,edit,checkUpdates,
+    reload(){if(confirm('저장하지 않은 변경을 버리고 최신 업무를 다시 열까?'))location.reload()},
+    sharedActivity(k){return groups.map((g,j)=>g.items.map((r,i)=>r.type===['','OpenCode','ChatGPT','Obsidian'][k]?'<button class="item" onclick="mix.open('+j+');mix.original('+i+')">'+esc(g.name+' · '+r.title)+'</button>':'').join('')).join('')||empty},
+    enable(v){groups[group].handoff=v;render()},
+    memo(){groups[group].memo=$('#sharedMemo').value;delete groups[group].analysis;closeBox();render();if(window.reader)saveLocal()},
+    analysis(v){if(group)groups[group].analysis=v},
+    compare(){modal('코드 차이 검토','GPT 파일<input type="file" id="leftCode">OpenCode 파일<input type="file" id="rightCode"><button class="primary" onclick="mix.diff()">전송 내용 검토</button>')},
+    areaNames:()=>areas,project,navigation,manager,addArea,modelInput,applyModel,move,organize,
     open(j){localDesk.reset();group=j;go(8)},
     docs(){const j=areas.indexOf(areaFor(groups[group]));go(j<0?11:11+j);filter=1;render()},
     destination(i){
@@ -615,11 +680,11 @@ const mix=(()=>{
     },statusCards,settings,linkRecord,preview,
     assign(i,j,sha){const r=items()[i];r.repoRef=repos.data[j];r.linkedCommit=repos.sha(sha);r.commit='';closeBox();render()}, daily,scan,notesView,noteList,addFile,attachSession,attachNote,
     connected:()=>connected, groupName:()=>groups[group].name,
-    pick(k){if(!window.reader)return toast('ZIP을 푼 뒤 run.bat으로 실행해.');if(k===3&&!connected)return go(7);go(2);filter=k;render()},
+    pick(k){if(!window.reader)return toast('ZIP을 푼 뒤 run.bat으로 실행해.');if(k===3&&!connected&&!window.teamView)return go(7);go(2);filter=k;render()},
     newGroup(index=0){modal('새 세부 업무','<form onsubmit="event.preventDefault();mix.create(this.elements.topic.value,this.elements.area.value)"><select name="area">'+areas.map((a,i)=>'<option '+(i===index?'selected':'')+'>'+esc(a)+'</option>').join('')+'</select><input name="topic" required maxlength="90" placeholder="세부 업무 이름"><button class="primary">만들기</button></form>')},
     create(name,area){const j=target(area,name);if(j){closeBox();this.open(j)}},
     choose(i){localDesk.reset();group=i;render()},
-    remove(i){localDesk.reset();items().splice(i,1);render()},
+    remove(i){delete groups[group].analysis;localDesk.reset();items().splice(i,1);render()},
     original(i){const r=items()[i];modal('연결한 원문','<b>'+esc(r.title)+'</b><pre>'+esc(r.text)+'</pre>')}
   };
 })();
@@ -660,6 +725,7 @@ const localDesk=(()=>{
     }catch(e){toast(e.message)}
   }
   function pathInfo(){
+    if(window.teamView)return '<p>호스트가 연결한 자료는 통합 맥락에서 볼 수 있어.</p>';
     return info.root?'<div class="soft" style="overflow-wrap:anywhere"><b>로컬 전용</b> · '+esc(info.root)+'<div class="sub">GitHub와 동기화하지 않아. 파일을 넣은 뒤 전체 새로고침을 눌러.</div></div>':'<p class="soft">run.bat을 실행하면 사용자 폴더 아래 WorkspaceHub-Local이 생겨. 내부 문서는 Documents, Flow JSON은 DataStage에 보관해.</p>'
   }
   function files(flow,area){
@@ -691,17 +757,18 @@ const localDesk=(()=>{
   }
   function view(){
     return '<p class="lead">내보낸 Flow JSON을 직접 골라 구조와 변경사항을 확인해.</p>'+
-      (filter===3?pathInfo()+files(true):'<div class="flex">'+[0,1].map(i=>'<label class="grow panel" style="min-width:220px">'+(i?'검토 대상':'이전 버전 · 선택')+'<input type="file" accept=".json" onchange="localDesk.file(this.files[0],'+i+')">'+esc(versions[i]?.file||'선택 전')+(versions[i]?'<button class="link" onclick="event.preventDefault();localDesk.clear('+i+')">제거</button>':'')+'</label>').join('')+'</div><p class="sub">파일 비교는 이 기기에서 진행해. 선택한 파일은 탭을 닫으면 사라져.</p>'+result());
+      (filter===3?pathInfo()+files(true):'<div class="flex">'+[0,1].map(i=>'<label class="grow panel" style="min-width:220px">'+(i?'검토 대상':'이전 버전 · 선택')+'<input type="file" accept=".json" onchange="localDesk.file(this.files[0],'+i+')">'+esc(versions[i]?.file||'선택 전')+(versions[i]?'<button class="link" onclick="event.preventDefault();localDesk.clear('+i+')">제거</button>':'')+'</label>').join('')+'</div><p class="sub">파일 비교는 이 기기에서 진행해. 파일 원본은 저장하지 않아.</p>'+result());
   }
   function set(i,file,data){versions[i]={file,...flowShape(data)};delete answers.flow;filter=2;page=11;render()}
   function answer(k){
     const a=answers[k];return a?'<h2>사내 모델 검토</h2><pre>'+esc(a)+'</pre>':''
   }
-  async function review(k,idx=-1){
+  async function review(k,idx=-1,provided=''){
     if(busy)return toast('분석 중이야.');
     if(!window.reader)return toast('모델 분석은 run.bat으로 실행해.');
-    if(!info.model.host)return modal('사내 모델 설정','<p>실행 전에 HUB_LLM_URL과 HUB_LLM_MODEL을 설정해. 자세한 방법은 index.md에 있어.</p><p>아직 전송된 자료는 없어.</p>');
-    const text=k==='classify'?mix.modelInput():k==='flow'?preview():k==='repo'?repos.preview(idx):mix.preview();
+    if(window.teamView)return toast("모델 호출은 호스트 PC에서만 가능해.");
+    if(!info.model.host)return modal('사내 모델 설정','<p>설정에서 사내 게이트웨이 API 주소와 모델 ID를 저장해.</p><p>아직 전송된 자료는 없어.</p>');
+    const text=provided?provided:k==='classify'?mix.modelInput():k==='flow'?preview():k==='repo'?repos.preview(idx):mix.preview();
     modal('전송할 내용 확인','<p>'+esc(info.model.host)+' · '+esc(info.model.model)+'</p><small>아래 내용만 사내 모델에 전달해. 내부 정책에 맞게 민감한 이름과 내용을 지우거나 수정해. 최대 4만 자.</small><textarea id="payload" style="width:100%;height:36vh;margin:12px 0">'+esc(text)+'</textarea><button class="primary" onclick="localDesk.send(\''+k+'\','+idx+')">확인 후 전송</button>');
   }
   async function send(kind,idx){
@@ -720,12 +787,13 @@ const localDesk=(()=>{
         return;
       }
       if(kind==='flow'?versions.some((v,i)=>v!==before[i]):before!==mix.preview())return toast('분석 중 입력이 바뀌어 결과를 반영하지 않았어.');
+      if(kind==='context')mix.analysis(r.answer);
       answers[kind]=r.answer;render();toast('분석 완료')
     }catch(e){toast(e.message)}finally{busy=false}
   }
   return {view,documents,
     attachDoc(i){const r=info.files[i];mix.attach({type:'로컬',id:r.path,title:r.path,text:r.path+' · '+new Date(r.time).toLocaleString('ko-KR')+' · '+r.size+' bytes · 본문 미수집'})},
-    attachFlow(){if(!mix.groupName().startsWith('DataStage / '))mix.choose(0);const name=versions[1].file;mix.attach({type:'로컬',area:'DataStage Flow JSON',id:'flow:'+name,title:name,text:name+' · DataStage 구조 및 비교 결과\n'+preview()+'\n'+(answers.flow||'')})},refresh,review,send,answer,reset:()=>delete answers.context,
+    attachFlow(){if(!mix.groupName().startsWith('DataStage / '))mix.choose(0);const name=versions[1].file;mix.attach({type:'로컬',area:'DataStage Flow JSON',id:'flow:'+name,title:name,text:name+' · DataStage 구조 및 비교 결과\n'+preview()+'\n'+(answers.flow||'')})},refresh,review,send,answer,reset:()=>{delete answers.context;delete answers.diff},
     clear(i){versions[i]=null;delete answers.flow;render()},
     async read(j,i){try{const f=info.files[j];set(i,f.path,await reader.input('/flow',f.path))}catch(e){toast(e.message)}},
     async file(f,i){if(!f)return;try{if(f.size>32*1024*1024)throw Error('32MB 이하 JSON을 선택해.');set(i,f.name,JSON.parse(await f.text()))}catch(e){toast(e instanceof SyntaxError?'JSON 형식을 확인해.':e.message)}}
@@ -739,12 +807,12 @@ $('aside').innerHTML=`<div class="brand"><svg width="26" height="26" viewBox="0 
 let html='',title=s=>'<h1>'+names[page]+'</h1><p class="lead">'+s+'</p>';
 if(page===0)html=`<section class="hero">${landscape}<small>예시 · 2026년 12월 28일 월요일</small><h1>오늘의 업무</h1><p>남은 할 일 <b>${n}건</b>과 읽지 않은 팀 소식 <b>${count}건</b>이 있어요.</p></section><button class="homejump" onclick="go(1);filter=1;render()"><span>오늘 할 일 · ${n}건</span>${icon('next',16)}</button><button class="homejump" onclick="go(3);filter=1;render()"><span>읽지 않은 팀 업데이트 · ${count}건</span>${icon('next',16)}</button>${mix.statusCards()?heading('연결된 업무')+mix.statusCards():''}${repos.cards(null,true)}${overview()}${suggest?heading('<span class="green">'+icon('star',20)+'</span> 발견한 할 일')+`<div class="soft flex"><div class="grow"><strong>공통코드 · 공백 처리 기준 확인</strong> <small> · 내일</small><div class="sub">Obsidian · 2026-12-28.md　“내일까지 공백 처리 기준을 확인하기.”</div></div><button class="outline" onclick="accept(false)">무시</button><button class="primary" onclick="accept(true)">할 일에 추가</button></div>`:''}`;
 if(page===1)html='<div class="flex"><h1>할 일</h1></div>'+tabs(['진행 중','오늘','예정','완료'])+list(tasks,task,t=>[!t[3],today(t),!t[3]&&t[2]!=='오늘'&&t[2]!=='미정',t[3]][filter]);
-if(page===2)html=title('업무 분야와 작업 배경, 진행 상황을 확인해.')+tabs(window.reader?['전체 예시','OpenCode','ChatGPT 예시','Obsidian']:['전체','OpenCode','ChatGPT','Obsidian'])+categoryBar()+heading('12월 28일 · 예시')+list(logs,log,l=>(category<0||category===l[2])&&(!filter||l[1]===['','OpenCode','ChatGPT','Obsidian'][filter]));
+if(page===2)html=title('업무 분야와 작업 배경, 진행 상황을 확인해.')+tabs(window.reader?['전체 예시','OpenCode','ChatGPT','Obsidian']:['전체','OpenCode','ChatGPT','Obsidian'])+categoryBar()+heading('12월 28일 · 예시')+list(logs,log,l=>(category<0||category===l[2])&&(!filter||l[1]===['','OpenCode','ChatGPT','Obsidian'][filter]));
 if(page===3)html=title('팀 저장소의 변경 파일과 관련 커밋을 확인해.')+'<button class="outline" onclick="repos.form()">＋ 저장소 연결</button>'+repos.cards('팀 저장소')+heading('변경 검토 예시')+tabs(['전체','읽지 않음 '+count,'읽음'])+categoryBar()+list(updates,teamCard,u=>(category<0||category===u[1])&&(!filter||(filter===1?!u[7]:u[7])));
 
 if(page>=11)html=mix.project(page-11);
 if(page===8)html=mix.view()+heading('내 저장소')+repos.cards('내 저장소')+'<button class="outline" onclick="repos.form()">＋ 저장소 연결</button>';
-if(page===7)html=title('실제 연결은 run.bat으로 실행해.')+mix.manager()+heading('내 데이터')+[['Obsidian','하루 한 메모와 일반 메모 · .md 읽기 전용'],['OpenCode','로컬 세션 · 명령과 응답'],['ChatGPT','다운로드한 ZIP · .agent/tasks.json']].map(a=>'<div class="item">'+icon('file')+'<div class="grow">'+a[0]+'<div class="sub">'+a[1]+'</div></div>'+badge('예시')+'</div>').join('')+heading('노트 날짜 기준')+'<div class="soft"><b>2026-12-24.md</b><p>“내일까지 확인” → 기록일 12월 24일 · 마감 제안 12월 25일</p><small>YYYY-MM-DD.md 파일명으로 기록일을 정해. 날짜 없는 메모는 날짜 미정으로 표시해. 제목과 태그로 업무를 나누고 _attachments는 이미지 참조에만 사용해.</small></div>'+heading('연결한 저장소')+repos.cards()+'<button class="outline" onclick="repos.form()">＋ 저장소 연결</button><p class="sub">통합 맥락에서 로컬 저장을 누르면 저장소와 비교 기준을 보관해. ZIP 비교는 run.bat으로 실행해.</p>'+heading('저장소 설정 예시')+updates.map(u=>'<div class="item">'+icon('git')+'<div class="grow">'+u[0]+'<div class="sub">'+u[0]+'-main*.zip</div></div>'+badge(projects[u[1]])+'</div>').join('')+'<button class="outline" style="margin-top:16px" onclick="modal(\'저장소 연결 예시\',\'<p>저장소 이름과 ZIP 파일명 패턴, 다운로드 폴더, 연결할 프로젝트를 지정합니다.</p><pre>pipeline-tools\nDownloads / pipeline-tools-main*.zip\n→ DataStage</pre>예시 화면에서는 실제 폴더에 접근하지 않아.\')">＋ 저장소 연결 예시</button>'+heading('목업 데이터')+'<p class="lead">예시 데이터 변경은 이 탭에서만 유지돼.</p><button class="outline" onclick="location.reload()">예시 초기화</button>';
+if(page===7)html=title(window.reader?'연결과 공유 범위를 관리해.':'실제 연결은 run.bat으로 실행해.')+(window.reader?reader.panel():'')+mix.manager()+heading('Obsidian · 일일 메모')+'<p>2026-12-24.md처럼 하루 한 파일로 관리해. 제목으로 구역을 구분해.</p>'+heading('연결한 저장소')+repos.cards()+'<button class="outline" onclick="repos.form()">＋ 저장소 연결</button> <button class="primary" onclick="mix.saveLocal()">저장소와 업무 저장</button>';
 $('article').innerHTML=html;
 if(window.reader)window.reader.mount();
 }

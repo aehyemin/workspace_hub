@@ -12,6 +12,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import webbrowser
 import notes
 import local_hub
+import connections
+import handoff
 
 ROOT = Path(__file__).resolve().parent
 SID = re.compile(r"ses_[A-Za-z0-9_-]{1,200}")
@@ -87,6 +89,10 @@ def changes(parts, root=None):
                     path=path[len(prefix):]
             stamp=state.get("time") or {}
             row=dict(path=path,modified_at=stamp.get("end") if isinstance(stamp,dict) else None)
+            for field in ("sha256","base_sha256"):
+                value=(state.get("metadata") or {}).get(field) if isinstance(state.get("metadata"),dict) else None
+                if isinstance(value,str) and re.fullmatch(r"[a-fA-F0-9]{64}",value):
+                    row[field]=value.lower()
             if tool=="write" and isinstance(inp.get("content"),str):
                 row["sha256"]=hashlib.sha256(inp["content"].encode()).hexdigest()
             found.append(row)
@@ -144,6 +150,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", kind + "; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy","no-referrer")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         self.send_header("Content-Length", str(len(body)))
@@ -151,6 +158,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if not connections.authorized(self):return
         if self.headers.get("Host") != self.server.host:
             return self.send_error(403)
         if self.path == "/":
@@ -159,26 +167,56 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, "text/html", html.encode())
         if self.path == "/reader.js":
             js = (ROOT / "reader.js").read_text(encoding="utf8").replace("LOCAL_KEY", self.server.key)
+            js = "window.teamView="+json.dumps(hasattr(self.server,"owner"))+";\n"+js
             return self.send(200, "text/javascript", js.encode())
         self.send_error(404)
 
     def do_POST(self):
+        if not connections.authorized(self):return
+        shared=hasattr(self.server,"owner")
+        if shared and self.path not in ("/state","/snapshot","/gpt-zip","/local","/revision"):
+            return self.send_error(403)
         if (self.headers.get("Host") != self.server.host or
-                self.headers.get("Origin") != "http://" + self.server.host or
+                self.headers.get("Origin") != getattr(self.server,"origin","http://" + self.server.host) or
                 self.headers.get("X-Hub-Key") != self.server.key):
             return self.send_error(403)
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 <= length <= (64 * 1024 * 1024 if self.path in ("/gpt-zip","/snapshot") else 32*1024*1024 if self.path=="/state" else 256000 if self.path=="/analyze" else 4096):
+            if not 0 <= length <= (64 * 1024 * 1024 if self.path in ("/gpt-zip","/snapshot") else 32*1024*1024 if self.path=="/state" else 256000 if self.path=="/analyze" else 32768):
                 return self.send_error(400)
-            if self.path == "/state":
+            if self.path in ("/settings","/team"):
+                payload=json.loads(self.rfile.read(length)) if length else {}
                 try:
-                    rows = local_hub.state(self.server.workspace,self.rfile.read(length))
-                except (ValueError,TypeError,KeyError,OSError,RecursionError,AttributeError):
+                    if self.path=="/team":
+                        rows=connections.team(self.server,payload,Handler)
+                    elif length:
+                        rows=connections.configure(self.server,payload,ROOT)
+                    else:
+                        rows=connections.settings(self.server)
+                except (KeyError,ValueError,TypeError,OSError,OverflowError,RuntimeError):
+                    raise ReaderError("사내 고정 IP, 포트, 인증서와 개인 키 경로를 확인해." if self.path=="/team" else "로컬 경로와 HTTPS 주소, 모델 ID를 확인해. 폴더 변경 전에는 팀 공유를 꺼야 해.") from None
+            elif self.path == "/revision":
+                path = self.server.workspace / ".hub-state.json"
+                if path.exists() and (not notes.local_file(path) or path.stat().st_size>32*1024*1024):
+                    raise ReaderError("저장 파일을 확인해.")
+                rows=hashlib.sha256(path.read_bytes() if path.exists() else b"").hexdigest()
+            elif self.path == "/state":
+                try:
+                    raw=self.rfile.read(length)
+                    with self.server.lock:
+                        if shared and self.server.owner.team is not self.server:
+                            return self.send_error(403)
+                        rows = local_hub.state(self.server.workspace,raw,shared)
+                        if shared:
+                            rows.pop("handoffs",None)
+                        elif not length and rows.get("data"):
+                            rows["handoffs"]={str(i):{"path":str(handoff.folder(self.server.workspace,g["name"]))}
+                                for i,g in enumerate(rows["data"]["groups"]) if i and g.get("handoff")}
+                except (ValueError,TypeError,KeyError,OSError,RecursionError,AttributeError,IndexError):
                     raise ReaderError("로컬 업무 파일을 확인해. 저장 한도는 32MB야.") from None
             elif self.path == "/local":
-                rows = dict(root=str(self.server.workspace or ""),files=local_hub.files(self.server.workspace),
-                            model=local_hub.gateway())
+                rows = dict(root="",files=[],model={}) if shared else dict(root=str(self.server.workspace or ""),files=local_hub.files(self.server.workspace),
+                            model=local_hub.gateway(self.server.config))
             elif self.path == "/flow":
                 try:
                     rows=local_hub.flow(self.server.workspace, self.rfile.read(length).decode("utf8"))
@@ -187,7 +225,7 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/analyze":
                 payload=json.loads(self.rfile.read(length))
                 try:
-                    rows=local_hub.ask(payload["kind"],payload["content"])
+                    rows=local_hub.ask(payload["kind"],payload["content"],self.server.config)
                 except ImportError:
                     raise ReaderError("모델 분석에는 Python httpx 패키지가 필요해.") from None
                 except Exception:
@@ -238,6 +276,7 @@ def make_server(folder):
     server.host = "127.0.0.1:" + str(server.server_port)
     server.key = secrets.token_hex(24)
     server.ids = set()
+    connections.init(server)
     return server
 
 
@@ -250,6 +289,13 @@ if __name__ == "__main__":
         parser.error("Project directory not found")
     with make_server(args.project.resolve()) as app:
         app.workspace = local_hub.prepare(args.workspace, ROOT)
+        try:
+            connections.restore(app,ROOT)
+        except (ValueError,TypeError,KeyError,OSError,AttributeError):
+            print("Saved paths unavailable. Check settings.")
+        import sys
+        if "--project" in sys.argv:app.folder=args.project.resolve()
+        if "--workspace" in sys.argv:app.workspace=local_hub.prepare(args.workspace,ROOT)
         print("Local workspace:", app.workspace, flush=True)
         url = "http://" + app.host + "/"
         print(url, "  Ctrl+C to stop", flush=True)
@@ -258,3 +304,5 @@ if __name__ == "__main__":
             app.serve_forever()
         except KeyboardInterrupt:
             pass
+        finally:
+            connections.team(app,{"stop":True},Handler)

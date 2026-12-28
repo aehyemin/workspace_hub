@@ -1,0 +1,94 @@
+import base64
+import http.client
+import json
+from pathlib import Path
+import shutil
+import ssl
+import subprocess
+import tempfile
+from unittest import TestCase, mock, skipUnless
+
+import connections
+import handoff
+import hub
+import local_hub
+
+
+class Sharing(TestCase):
+    def setUp(self):
+        d=tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.root=Path(d.name)
+        self.server=hub.make_server(self.root)
+        self.addCleanup(self.server.server_close)
+        self.server.workspace=local_hub.prepare(self.root/"vault",hub.ROOT)
+        self.state=self.server.workspace
+        self.group=dict(name="DataStage / test",items=[dict(type="ChatGPT",title="GPT",text="x",
+            goal="목표",decisions=["결정"],rejected=["기각"],todo=["검증"])],memo="공동 업무",handoff=True)
+
+    def payload(self):
+        data=dict(groups=[dict(name="미분류",items=[]),self.group],repos=[])
+        return json.dumps(dict(data=data,revision=local_hub.state(self.state)["revision"],
+                               plans={"1":[dict(path="x.py",status="분기 확인",current=None)]})).encode()
+
+    def test_memory(self):
+        result=local_hub.state(self.state,self.payload())
+        folder=Path(result["handoffs"]["1"]["path"])
+        for name in handoff.NAMES:
+            self.assertTrue((folder/name).is_file())
+        self.assertIn("분기 확인",(folder/"context.md").read_text("utf8"))
+        self.assertIn("기각",(folder/"decisions.md").read_text("utf8"))
+        self.assertFalse(local_hub.files(self.state))
+        self.group["memo"]="바꾼 내용"
+        local_hub.state(self.state,self.payload(),True)
+        self.assertIn("바꾼 내용",(folder/"context.md").read_text("utf8"))
+        (folder/"AGENTS.md").write_text("custom")
+        self.assertIn("error",local_hub.state(self.state,self.payload())["handoffs"]["1"])
+        self.assertEqual((folder/"AGENTS.md").read_text(),"custom")
+
+    def test_settings(self):
+        settings=self.root/"settings.json"
+        values=dict(workspace=str(self.state),project=str(self.root),vault=str(self.root),
+                    url="https://internal.example/v1/chat/completions",model="demo",token="private-test-key")
+        with mock.patch("connections.settings_file",return_value=settings):
+            reply=connections.configure(self.server,values,hub.ROOT)
+            self.assertNotIn("private-test-key",settings.read_text()+json.dumps(reply))
+            values.update(url="https://other.example/v1/chat/completions",token="")
+            self.assertFalse(connections.configure(self.server,values,hub.ROOT)["hasKey"])
+            values.update(url="http://external.example/")
+            with self.assertRaises(ValueError):
+                connections.configure(self.server,values,hub.ROOT)
+
+    @skipUnless(shutil.which("openssl"),"openssl required for isolated test")
+    def test_shared_listener(self):
+        cert,key=self.root/"cert.pem",self.root/"key.pem"
+        subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","1",
+            "-subj","/CN=localhost","-addext","subjectAltName=IP:127.0.0.1",
+            "-keyout",str(key),"-out",str(cert)],capture_output=True,check=True)
+        shared=connections.Shared
+        with mock.patch("connections.Shared",side_effect=lambda addr,handler:shared(("127.0.0.1",0),handler)):
+            info=connections.team(self.server,dict(ip="10.0.0.2",port=8443,cert=str(cert),key=str(key)),hub.Handler)
+        self.addCleanup(connections.team,self.server,{"stop":True},hub.Handler)
+        t=self.server.team
+        def call(url,auth=True,body=b""):
+            conn=http.client.HTTPSConnection("127.0.0.1",t.server_port,timeout=4,context=ssl.create_default_context(cafile=str(cert)))
+            headers={"Host":t.host,"Origin":t.origin,"X-Hub-Key":t.key}
+            if auth:
+                headers["Authorization"]="Basic "+base64.b64encode(("team:"+info["password"]).encode()).decode()
+            conn.request("GET" if url in ("/","/reader.js") else "POST",url,body,headers)
+            response=conn.getresponse()
+            data=response.read()
+            conn.close()
+            return response.status,data
+        self.assertEqual(call("/",False)[0],401)
+        self.assertIn(b"window.teamView=true",call("/reader.js")[1])
+        self.assertEqual(call("/")[0],200)
+        for url in ["/settings","/team","/notes","/flow","/conversation","/sessions","/analyze"]:
+            self.assertEqual(call(url)[0],403)
+        local_hub.state(self.state,self.payload())
+        self.group["memo"]="second"
+        body=self.payload()
+        self.assertEqual(call("/state",body=body)[0],200)
+        self.assertTrue(json.loads(call("/state",body=body)[1])["conflict"])
+        self.assertEqual(json.loads(call("/state")[1])["data"]["groups"][1]["memo"],"second")
+        self.assertEqual(json.loads(call("/local")[1])["files"],[])

@@ -135,9 +135,10 @@ def review_zip(data):
                         continue
                     if isinstance(record.get("tasks"),list):
                         queue.extend(record["tasks"])
-                    hashes = record.get("sha256")
-                    if not isinstance(hashes,dict):
-                        continue
+                    hashes = dict(record["sha256"]) if isinstance(record.get("sha256"),dict) else {}
+                    for item in record.get("artifacts") or []:
+                        if isinstance(item,dict) and isinstance(item.get("path"),str) and item.get("sha256"):
+                            hashes[item["path"]] = item["sha256"]
                     checks = {}
                     for name, expected in hashes.items():
                         try:
