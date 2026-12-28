@@ -19,16 +19,27 @@ def check(path):
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
         db.execute("PRAGMA query_only=ON")
         db.execute("PRAGMA trusted_schema=OFF")
-        cols = {row[1] for row in db.execute("PRAGMA table_info(session)")}
-        if not {"parent_id", "directory"} <= cols:
-            print("UNSUPPORTED_SCHEMA")
-            return
-        sql = "SELECT COUNT(*), COUNT(DISTINCT NULLIF(directory, '')) FROM session WHERE parent_id IS NULL"
-        if "time_archived" in cols:
-            sql += " AND time_archived IS NULL"
-        sessions, folders = db.execute(sql).fetchone()
-        print("Sessions =", sessions)
-        print("Folders  =", folders)
+        db.execute("BEGIN")
+        print("OpenCode check 2")
+        tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        for name in ("session_v2", "session"):
+            if name not in tables:
+                continue
+            cols = {row[1] for row in db.execute(f"PRAGMA table_info({name})")}
+            print("Schema =", name)
+            missing = sorted({"id","title","directory","parent_id","time_updated"} - cols)
+            if missing:
+                print("Missing =", ", ".join(missing))
+                continue
+            sql = f"SELECT COUNT(*), COUNT(DISTINCT NULLIF(directory, '')) FROM {name} WHERE parent_id IS NULL"
+            if "time_archived" in cols:
+                sql += " AND time_archived IS NULL"
+            sessions, folders = db.execute(sql).fetchone()
+            print("Sessions =", sessions)
+            print("Folders  =", folders)
+        if not tables.intersection({"session", "session_v2"}):
+            print("NO_SESSION_TABLE" if tables else "EMPTY_DB")
+        print("Storage =", ", ".join(sorted(tables & {"message","part","session_message","session_part"})) or "unknown")
 
 try:
     check(Path.home() / ".local" / "share" / "opencode" / "opencode.db")
