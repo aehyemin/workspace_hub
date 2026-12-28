@@ -1,11 +1,11 @@
 const fs=require('fs'),assert=require('assert'),vm=require('vm');
-const el={},element=s=>el[s]??={innerHTML:'',style:{},addEventListener(){},classList:{remove(){}},scrollIntoView(){this.scrolled=true}};
+const el={},element=s=>el[s]??={innerHTML:'',close(){},style:{},addEventListener(){},classList:{remove(){}},scrollIntoView(){this.scrolled=true}};
 const ctx={document:{querySelector:element,addEventListener(){}},scrollTo(){},fetch:async url=>({ok:true,json:async()=>url==='/sessions'?[{title:'테스트',id:'ses_01'}]:Array.from({length:1001},(_,i)=>({role:'user',text:'항목 '+i+'<img>'}))})};
 ctx.window=ctx;vm.createContext(ctx);
 vm.runInContext(fs.readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0],ctx);
 ctx.clearTimeout=()=>{};ctx.setTimeout=()=>1;
 const run=s=>vm.runInContext(s,ctx);
-for(let i=0;i<=10;i++){
+for(const i of [0,1,2,3,7,8,11,12]){
  run('go('+i+')');
  assert(el.article.innerHTML.length>70);
 }
@@ -31,6 +31,7 @@ assert(!repo.link({repo:'evil.com/?x'}));
 assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'));
 (async()=>{
  const m=run('mix');
+ m.create('테스트','DataStage');
  await m.addFile({name:'review.json',text:async()=>JSON.stringify({title:'DataStage',summary:'테스트',zip_checks:{'loader.py':'mismatch'},artifacts:g.versions})});
  m.attachSession({id:'ses_x',title:'loader.py'},[{role:'assistant',text:'<img>',edits:o.rows[0].edits}]);
  assert(el.article.innerHTML.includes('ZIP 대조 필요'));
@@ -43,11 +44,37 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  m.attach({type:'로컬',id:'doc',title:'doc',text:'문서'});
  m.attach({type:'Obsidian',id:'note',title:'note',text:'메모',part:{tasks:[]}});
  await m.saveLocal();
- assert.equal(saved.groups[0].items.length,5);
+ assert.equal(saved.groups[1].items.length,5);
  const other={...ctx,window:null};other.window=other;vm.createContext(other);
  vm.runInContext(fs.readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0],other);
  await vm.runInContext('mix.restore()',other);
  assert(vm.runInContext('mix.view()',other).includes('출처 5종'));
  assert.equal(vm.runInContext('repos.data[0].files.get("a")',other),'hash');
+ const classify=run('classify');
+ assert.equal(classify('SAP LIMS2 MDM').area,'');
+ assert.equal(classify('SAP LIMS2 MDM').tags.join(','),'SAP,LIMS,MDM');
+ assert.equal(classify('LIMS 페이징').area,'DataStage');
+ assert.equal(classify('LIMS 코드그룹 판별').area,'공통코드');
+ assert.equal(classify('공통코드 DataStage 페이징').area,'');
+ assert(!el.aside.innerHTML.includes('예시 프로젝트'));
+ run('go(11)');assert(el.article.innerHTML.includes('Flow 분석'));
+ run('go(12)');assert(!el.article.innerHTML.includes('Flow 분석'));
+ assert(el.article.innerHTML.includes('내부 문서'));
+ ctx.reader.input=async()=>({skipped:[],notes:[{path:'2026-12-24.md',sections:[
+ {line:1,title:'LIMS 페이징',text:'조회',tasks:[]},
+ {line:3,title:'SAP 공통코드',text:'코드그룹 판별',tasks:[]},
+ {line:5,title:'EAM',text:'회의',tasks:[]}]}]});
+ await m.scan('demo');m.daily(0);m.daily(0);
+ assert.equal(JSON.parse(m.modelInput()).records.length,1);
+ assert(!m.view().includes('파일별 기준 버전'));
+ run('go(11)');assert(el.article.innerHTML.includes('#LIMS'));
+ run('go(12)');assert(el.article.innerHTML.includes('#SAP'));
+ m.open(0);
+ m.applyModel('[{"i":0,"area":"SAP","topic":"미등록","confident":true}]');
+ assert.equal(JSON.parse(m.modelInput()).records.length,1);
+ m.applyModel('[{"i":0,"area":"공통코드","topic":"검증","confident":true}]');
+ assert.equal(JSON.parse(m.modelInput()).records.length,0);
+ run('go(12)');assert(el.article.innerHTML.includes('#EAM'));
+ m.addArea('지원');run('go(13)');assert(el.article.innerHTML.includes('지원'));
  console.log('UI tests OK')
 })()

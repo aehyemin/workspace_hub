@@ -72,7 +72,7 @@ class WorkspaceTests(TestCase):
             with mock.patch("httpx.Client") as client:
                 post=client.return_value.__enter__.return_value.post
                 post.return_value.json.return_value={"choices":[{"message":{"content":"result"}}]}
-                for mode in ["context","flow"]:
+                for mode in ["context","flow","classify"]:
                     self.assertEqual(local_hub.ask(mode,"preview")["answer"],"result")
                     self.assertEqual(post.call_args.kwargs["json"]["messages"][1]["content"],"preview")
 
