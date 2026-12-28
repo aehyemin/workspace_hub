@@ -1,19 +1,18 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-011",
+  "task_id": "HUB-012",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "60bf650f68da545564f749f918e92d4a641c4a8e",
-  "code_modified_at": "2026-12-28T08:37:00Z",
-  "title": "OpenCode 로컬 대화방 조회",
-  "request": "데스크톱 대화방과 작업 경로 확인",
+  "source_commit": "137dc88017cbf09c09f7f21136ddcc05edd7e193",
+  "code_modified_at": "2026-12-28T08:59:18Z",
+  "title": "OpenCode 2.x 로컬 대화방 조회",
+  "request": "지원하지 않는 DB 구조 오류 해결",
   "completed": [
-    "로컬 SQLite 읽기 전용 조회",
-    "보관 및 하위 세션 제외",
-    "대화방별 경로 표시"
+    "session 및 session_v2 조회",
+    "session_message와 session_part 지원"
   ],
   "verified": [
     "Node 화면 테스트",
-    "Python 테스트 22개"
+    "Python 테스트 23개"
   ],
   "pending": [
     "사내 OpenCode 실환경 확인"
@@ -22,10 +21,7 @@
     "활동 기록에서 모든 로컬 대화방 보기"
   ],
   "sha256": {
-    "hub.py": "8b26d7407d3c29c96a4454792fbdf55f025ba2bf75f1cb610c5fcafdd52a1149",
-    "reader.js": "ecd7c33ac7c5f8c7dcbdce929ab8786d645a8a5ba3255d2127116cb4becb6586",
-    "index.md": "bd2691c336e2c69b810c95e67f1bce7d935bd5bb32ffa55640a7057a7957184f",
-    "test_hub.py": "af44835eb3e9c932a4c55f56ccf550678ebc3e084532fce6f561038da85e8687",
-    "test_ui.cjs": "d72dbdc29b4e4ad18fda05b4536bbb84806c364cd802f42ebd292971e07d66cf"
+    "hub.py": "1d150cf94c4c0438d95ee83b03f1b89902d9c20e8d3859e12f864c31171725c2",
+    "test_hub.py": "cf7924398b4fa8ca299701ba6b0bfb7429c5100f12d15298c15b0fcd3cea9269"
   }
 }
