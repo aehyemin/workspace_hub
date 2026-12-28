@@ -109,3 +109,31 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert.equal(installs,1);
  console.log('Auto update guards OK');
 })();
+
+// An empty CLI result, a filtered list and a team view need different guidance.
+(async()=>{
+ const nodes={}, get=s=>nodes[s]??={innerHTML:''};
+ let rows=[];
+ const ui={document:{addEventListener(){}},$:get, page:2, filter:1, esc:run('esc'),list:run('list'),icon:()=>'',tabs:()=>'',categoryOf:()=>'',epoch:run('epoch'),
+   mix:{sharedActivity:()=>''},fetch:async path=>({ok:true,json:async()=>path==='/settings'?{project:'C:/work'}:rows})};
+ ui.window=ui;vm.createContext(ui);
+ vm.runInContext(fs.readFileSync('reader.js','utf8').split('if(!window.teamView)go(2);')[0],ui);
+ ui.render=ui.reader.mount;
+ await ui.reader.setup();
+ await ui.reader.reload();
+ assert(get('#matches').innerHTML.includes('C:/work'));
+ rows=[{title:'first',updated:1},{title:'second',updated:2}];
+ await ui.reader.checkSessions({});
+ assert(get('#sessionStatus').textContent.includes('세션 2개'));
+ await ui.reader.reload();
+ const listHtml=get('#matches').innerHTML;
+ assert(listHtml.indexOf('second')>=0 && listHtml.indexOf('second')<listHtml.indexOf('first'));
+ get('#ocSearch').value='missing';get('#ocSearch').oninput();
+ assert(get('#matches').innerHTML.includes('검색 초기화'));
+ ui.reader.clearSearch();
+ assert(get('#matches').innerHTML.includes('second'));
+ ui.teamView=true;ui.reader.mount();
+ assert(get('article').innerHTML.includes('저장한 대화'));
+ assert(!get('article').innerHTML.includes('C:/work'));
+ console.log('OpenCode session checks OK');
+})();

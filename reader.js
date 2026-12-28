@@ -53,9 +53,20 @@ window.reader = (() => {
     if (!target) return;
     const term = (current ? query : titleFilter).trim().toLowerCase();
     if (!current) {
+      if (!sessions?.length) {
+        target.innerHTML = '<section class="soft"><b>OpenCode가 세션 0개를 반환했어.</b>'+
+          '<p>OpenCode를 실행한 터미널에서 pwd를 입력해. 아래 작업 폴더와 다르면 설정에서 변경해.</p>'+
+          '<pre>'+esc(config?.project || '설정에서 작업 폴더 확인')+'</pre>'+
+          '<button class="outline" onclick="go(7)">연결 설정 열기</button>'+
+          '<p>같은 폴더라면 아래 명령으로 목록을 확인해. 터미널에만 세션이 보이면 그 터미널에서 run.bat을 실행해 봐.</p>'+
+          '<code>opencode session list --format json</code></section>';
+        return;
+      }
       target.innerHTML = list(sessions, (s,i) =>
         '<div class="item"><div class="grow"><button onclick="reader.open('+i+')">'+esc(s.title)+'</button><div class="sub">'+esc(categoryOf(s.title))+' · '+esc(date(s.updated))+'</div></div>'+icon('next')+'</div>',
         s => (s.title+' '+categoryOf(s.title)).toLowerCase().includes(term));
+      if(term && !sessions.some(s => (s.title+' '+categoryOf(s.title)).toLowerCase().includes(term)))
+        target.innerHTML='<p>세션 '+sessions.length+'개 중 검색 결과가 없어. <button class="outline" onclick="reader.clearSearch()">검색 초기화</button></p>';
       return;
     }
     const found = messages.map((m,i)=>i).filter(i=>!term || messages[i].text.toLowerCase().includes(term));
@@ -153,7 +164,10 @@ window.reader = (() => {
     const input=(label,k,hint='',v=c[k]||'',type='text')=>'<label class="setting-field">'+label+'<input name="'+k+'" type="'+type+'" autocomplete="off" placeholder="'+esc(hint)+'" value="'+esc(v)+'"></label>';
     return '<form class="panel" onsubmit="event.preventDefault();reader.configure(this)"><h2>로컬 연결</h2>'+
       input('Obsidian 보관함 · 선택','vault','C:/Notes')+
-      input('OpenCode 작업 폴더','project')+input('허브 자료 폴더 · Git 외부','workspace')+
+      input('OpenCode 작업 폴더','project')+
+      '<small>평소 OpenCode를 실행하는 폴더를 입력해. 변경하면 설정을 먼저 저장해.</small>'+
+      '<div><button type="button" class="outline" onclick="reader.checkSessions(this)">저장된 폴더에서 세션 확인</button></div><p id="sessionStatus" role="status"></p>'+
+      input('허브 자료 폴더 · Git 외부','workspace')+
       '<h2>사내 게이트웨이</h2><p class="sub">사내 승인된 Chat Completions 전체 주소를 입력해. 주소와 모델을 모두 비우면 꺼져.</p>'+
       input('API 주소','url','https://gateway.example/v1/chat/completions')+input('모델 ID','model')+
       input('API 키 · '+(c.persistent?'Windows 자격 증명 관리자':'이 환경에서는 실행 중에만 유지'),'token',c.hasKey?(c.savedKey?'•••••••• · 저장됨 · 비우면 유지':'•••••••• · 사용 중'):'선택','','password')+
@@ -189,13 +203,14 @@ window.reader = (() => {
   }
   async function setup(){
     if(window.teamView){go(8);return}
-    try{config=await input('/settings','');if(config.vault)await mix.scan(config.vault);if(page===7)render();
+    try{config=await input('/settings','');if(active()&&!current&&!busy&&!error&&sessions?.length===0)draw();if(config.vault)await mix.scan(config.vault);if(page===7)render();
       if(config.autoUpdate){checkUpdate(false,true);setInterval(()=>checkUpdate(false,true),600000)}}catch(e){toast(e.message)}
   }
   function mount() {
     $('.navfoot').textContent = window.teamView?'팀 공유 · 예시 포함':config?.team?'팀 공유 중':'로컬 조회 · 예시 포함';
     if(page===2&&filter&&(window.teamView||filter===2)){
-      $('article').innerHTML='<h1>활동 기록</h1>'+tabs(['전체 예시','OpenCode','ChatGPT','Obsidian'])+mix.sharedActivity(filter);return
+      $('article').innerHTML='<h1>활동 기록</h1>'+tabs(['전체 예시','OpenCode','ChatGPT','Obsidian'])+
+        (filter===1?'<p class="soft">팀 화면에는 업무에 연결하고 저장한 대화만 보여. 전체 세션은 허브를 실행한 PC에서 run.bat이 연 로컬 주소로 확인해.</p>':'')+mix.sharedActivity(filter);return
     }
     if(page===2&&filter===3){
       $('article').innerHTML='<h1>활동 기록</h1>'+tabs(['전체 예시','OpenCode','ChatGPT','Obsidian'])+mix.notesView();
@@ -219,6 +234,17 @@ window.reader = (() => {
       if(busy) return toast('세션을 읽고 있어.');
       load().then(()=>toast(error || 'OpenCode 세션 목록 갱신 완료'));
     },
+    async checkSessions(button){
+      const status=$('#sessionStatus');
+      button.disabled=true;
+      status.textContent='OpenCode 세션 목록 확인 중…';
+      try{
+        const rows=await input('/sessions','');
+        status.textContent=config.project+' · 세션 '+rows.length+'개. '+(rows.length?'활동 기록에서 다시 읽기를 눌러.':'같은 폴더에서 opencode session list --format json 결과를 확인해.');
+      }catch(e){status.textContent=e.message}
+      finally{button.disabled=false}
+    },
+    clearSearch(){titleFilter='';show()},
     mount, open:i=>load(sessions[i]), reload:()=>load(current),
     back(){if (!busy){current=null;messages=[];error='';show()}},
     turn(n){pos+=n;draw();$('#oc').scrollIntoView()},
