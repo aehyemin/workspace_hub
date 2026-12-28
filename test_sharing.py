@@ -31,6 +31,40 @@ class Sharing(TestCase):
         return json.dumps(dict(data=data,revision=local_hub.state(self.state)["revision"],
                                plans={"1":[dict(path="x.py",status="분기 확인",current=None)]})).encode()
 
+    def test_ip_limits(self):
+        values=dict(ip="100.64.1.5",port="8443")
+        for peers in ("", "0.0.0.0", "10.1.2.0/24", "100.64.1.5", "127.0.0.1"):
+            with self.assertRaises(connections.TeamError):
+                connections.endpoint(dict(values,peers=peers))
+        addr,peers=connections.endpoint(dict(values,peers="10.1.2.3, 10.1.2.4"))
+        self.assertEqual(peers,{"10.1.2.3","10.1.2.4"})
+        with self.assertRaises(connections.TeamError):
+            connections.endpoint(dict(values,ip="0.0.0.0",peers="10.1.2.3"))
+
+    def test_connection_probe(self):
+        real=connections.Probe
+        with mock.patch("connections.Probe",side_effect=lambda addr,handler:real(("127.0.0.1",0),handler)):
+            url=connections.probe(self.server,dict(ip="10.0.0.1",port=8443,peers="10.0.0.2"))["url"]
+        p=self.server.probe
+        self.addCleanup(connections.stop_probe,self.server)
+        self.assertTrue(url.endswith(p.route))
+        self.assertFalse(p.verify_request(None,("10.0.0.3",5000)))
+        self.assertTrue(p.verify_request(None,("10.0.0.2",5000)))
+        p.peers={"127.0.0.1"}
+        def get(path):
+            client=http.client.HTTPConnection("127.0.0.1",p.server_port,timeout=2)
+            client.request("GET",path,headers={"Host":p.host})
+            r=client.getresponse()
+            data=r.read()
+            client.close()
+            return r.status,data
+        for path in ["/","/state","/reader.js","/desktop-sessions"]:
+            self.assertEqual(get(path)[0],404)
+        self.assertIn("연결 성공".encode(),get(p.route)[1])
+        self.assertIsNone(self.server.team)
+        connections.stop_probe(self.server,p)
+        self.assertIsNone(self.server.probe)
+
     def test_memory(self):
         result=local_hub.state(self.state,self.payload())
         folder=Path(result["handoffs"]["1"]["path"])
@@ -68,9 +102,12 @@ class Sharing(TestCase):
             "-keyout",str(key),"-out",str(cert)],capture_output=True,check=True)
         shared=connections.Shared
         with mock.patch("connections.Shared",side_effect=lambda addr,handler:shared(("127.0.0.1",0),handler)):
-            info=connections.team(self.server,dict(ip="10.0.0.2",port=8443,cert=str(cert),key=str(key)),hub.Handler)
+            info=connections.team(self.server,dict(ip="100.64.1.5",peers="10.0.0.2",port=8443,cert=str(cert),key=str(key)),hub.Handler)
         self.addCleanup(connections.team,self.server,{"stop":True},hub.Handler)
         t=self.server.team
+        self.assertFalse(t.verify_request(None,("10.0.0.3",1234)))
+        self.assertTrue(t.verify_request(None,("10.0.0.2",1234)))
+        t.peers={"127.0.0.1"}
         def call(url,auth=True,body=b""):
             conn=http.client.HTTPSConnection("127.0.0.1",t.server_port,timeout=4,context=ssl.create_default_context(cafile=str(cert)))
             headers={"Host":t.host,"Origin":t.origin,"X-Hub-Key":t.key}
@@ -84,7 +121,7 @@ class Sharing(TestCase):
         self.assertEqual(call("/",False)[0],401)
         self.assertIn(b"window.teamView=true",call("/reader.js")[1])
         self.assertEqual(call("/")[0],200)
-        for url in ["/update","/check-github","/settings","/team","/notes","/flow","/conversation","/sessions","/analyze"]:
+        for url in ["/update","/check-github","/settings","/team","/notes","/probe","/desktop-sessions","/desktop-conversation","/flow","/conversation","/sessions","/analyze"]:
             self.assertEqual(call(url)[0],403)
         local_hub.state(self.state,self.payload())
         self.group["memo"]="second"

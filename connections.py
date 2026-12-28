@@ -8,7 +8,7 @@ import secrets
 import ssl
 import tempfile
 import threading
-from http.server import ThreadingHTTPServer
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 import local_hub
 import key_store
@@ -32,6 +32,7 @@ def settings_file():
 def init(server):
     server.lock = threading.RLock()
     server.team = None
+    server.probe = None
     server.auto_update=False
     server.windows_proxy=False
     server.pending=None
@@ -122,8 +123,41 @@ def restore(server, app):
         configure(server,values,app,False)
 
 
+class TeamError(ValueError):
+    pass
+
+
+def endpoint(values):
+    try:
+        ip = ipaddress.IPv4Address(values["ip"].strip())
+        port = int(values["port"])
+        if not 1024 <= port <= 65535:
+            raise ValueError()
+    except (KeyError, ValueError, TypeError, AttributeError):
+        raise TeamError("노트북의 IPv4와 1024~65535 사이 포트를 입력해.") from None
+    def usable(addr):
+        return not (addr.is_loopback or addr.is_multicast or addr.is_reserved or
+                    addr.is_link_local or addr.is_unspecified or int(addr) < 2**24)
+    if not usable(ip):
+        raise TeamError("사용할 수 있는 노트북의 IPv4 주소를 입력해.")
+    try:
+        peers = {ipaddress.IPv4Address(v) for v in values.get("peers","").replace(","," ").split()}
+        if len(peers)>64 or any(not usable(p) or p==ip for p in peers):
+            raise ValueError()
+    except (ValueError, AttributeError):
+        raise TeamError("팀원 PC의 IPv4만 쉼표로 구분해 입력해. 내 IP나 대역은 입력할 수 없어.") from None
+    private = any(ip in ipaddress.ip_network(n) for n in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"))
+    if not peers and not private:
+        raise TeamError("이 주소에서는 허용할 팀원 PC의 IPv4를 입력해야 해.")
+    return (str(ip),port), frozenset(map(str,peers))
+
+
 class Shared(ThreadingHTTPServer):
     daemon_threads = True
+    allow_reuse_address = False
+
+    def verify_request(self, request, client_address):
+        return not self.peers or client_address[0] in self.peers
 
     def get_request(self):
         sock,addr = super().get_request()
@@ -131,7 +165,68 @@ class Shared(ThreadingHTTPServer):
         return self.tls.wrap_socket(sock,server_side=True,do_handshake_on_connect=False),addr
 
 
+class ProbeHandler(BaseHTTPRequestHandler):
+    """Static connection receipt only. No workspace or auth routes."""
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        if self.path != self.server.route or self.headers.get("Host") != self.server.host:
+            self.send_error(404)
+            return
+        data = "연결 성공 · 업무 자료는 공유되지 않았어. 이 창을 닫아도 돼.".encode()
+        self.send_response(200)
+        self.send_header("Content-Type","text/plain; charset=utf-8")
+        self.send_header("Cache-Control","no-store")
+        self.send_header("Content-Length",str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+class Probe(Shared):
+    def get_request(self):
+        sock,addr = self.socket.accept()
+        sock.settimeout(4)
+        return sock,addr
+
+
+def stop_probe(server, expected=None):
+    with server.lock:
+        p=server.probe
+        if p is not None and (expected is None or p is expected):
+            p.timer.cancel()
+            p.shutdown()
+            p.server_close()
+            server.probe=None
+
+
+def probe(server, values):
+    if values.get("stop"):
+        stop_probe(server)
+        return {}
+    if server.team:
+        raise TeamError("팀 공유 중에는 연결 시험을 시작할 수 없어.")
+    addr, peers = endpoint(values)
+    if not peers:
+        raise TeamError("연결을 시험할 팀원 PC의 IPv4를 입력해.")
+    stop_probe(server)
+    try:
+        p=Probe(addr,ProbeHandler)
+    except OSError:
+        raise TeamError("테스트를 시작하지 못했어. 이 PC의 고정 IP와 포트 사용 여부를 확인해.") from None
+    p.peers=peers
+    p.host="%s:%d" % addr
+    p.route="/test/"+secrets.token_hex(12)
+    p.timer=threading.Timer(180,stop_probe,args=(server,p))
+    p.timer.daemon=True
+    server.probe=p
+    threading.Thread(target=p.serve_forever,args=(0.1,),daemon=True).start()
+    p.timer.start()
+    return dict(url="http://"+p.host+p.route)
+
+
 def team(server, values, handler):
+    stop_probe(server)
     if values.get("stop"):
         if server.team:
             t,server.team = server.team,None
@@ -141,16 +236,18 @@ def team(server, values, handler):
         return {}
     if server.team:
         raise ValueError("already running")
-    ip = ipaddress.IPv4Address(values["ip"].strip())
-    if not any(ip in ipaddress.ip_network(n) for n in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16")):
-        raise ValueError("private address")
-    port = int(values["port"])
-    if not 1024<=port<=65535:
-        raise ValueError("port")
+    (ip,port), peers = endpoint(values)
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.minimum_version=ssl.TLSVersion.TLSv1_2
-    tls.load_cert_chain(path(values["cert"],False),path(values["key"],False),password=lambda:"")
-    t=Shared((str(ip),port),handler)
+    try:
+        tls.load_cert_chain(path(values["cert"],False),path(values["key"],False),password=lambda:"")
+    except (ValueError, KeyError, OSError):
+        raise TeamError("서버 인증서와 일치하는 개인 키의 PEM 파일 경로를 확인해.") from None
+    try:
+        t=Shared((ip,port),handler)
+    except OSError:
+        raise TeamError("노트북에 할당된 IP인지, 포트가 이미 사용 중인지 확인해.") from None
+    t.peers=peers
     t.tls,t.owner,t.lock=tls,server,server.lock
     t.host=f"{ip}:{port}"
     t.origin="https://"+t.host

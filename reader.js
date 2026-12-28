@@ -186,12 +186,23 @@ window.reader = (() => {
       '<section class="panel"><h2>Workspace Hub 업데이트</h2><p>직접 다운로드가 막혀 있으면 workspace_hub-main.zip을 아래 폴더에 넣고 전체 새로고침을 눌러.</p><pre>'+esc(c.workspace+'/Updates')+'</pre><p id="updateStatus" role="status">'+esc(lastCheck)+'</p><button class="outline" onclick="reader.checkUpdate(true)">GitHub 연결 및 업데이트 확인</button></section>'+
       '<section class="panel"><h2>팀 접속</h2><p>공유를 켜면 로그인한 팀원 모두가 저장한 대화·메모 사본과 모든 업무를 보고 편집할 수 있어. 연결하지 않은 원본은 공유하지 않아.</p>'+
       (c.team?'<p>'+esc(c.team)+'</p><button class="outline" onclick="reader.team(null)">공유 중지</button>':
-      '<form onsubmit="event.preventDefault();reader.team(this)">'+input('사내 고정 IPv4','ip','10.x.x.x')+input('포트','port','','8443','number')+input('이 IP가 포함된 인증서 경로 · PEM','cert')+input('서버 개인 키 경로 · PEM','key')+'<button class="primary">팀 공유 시작</button></form>')+'</section>'
+      '<form onsubmit="event.preventDefault();reader.team(this)">'+input('이 노트북의 고정 IPv4','ip','노트북에 할당된 주소')+input('허용할 팀원 PC의 IPv4','peers','여러 주소는 쉼표로 구분')+'<small>사설 대역 밖에서는 팀원 IP가 필수야. 사설 대역에서도 입력하면 지정한 주소만 접속할 수 있어.</small>'+input('포트','port','','8443','number')+
+      '<button type="button" class="outline" onclick="reader.probe(this.form)">3분 연결 테스트</button><p class="sub">인증서 없이 접속만 시험해. 업무 자료와 로그인 화면은 열리지 않아.</p><div id="probeResult" role="status"></div>'+
+      input('이 IP가 포함된 인증서 경로 · PEM','cert')+input('서버 개인 키 경로 · PEM','key')+'<button class="primary">팀 공유 시작</button></form>')+'</section>'
   }
   async function configure(form){
     const values=Object.fromEntries(new FormData(form));
     if(!confirm('저장하지 않은 업무 변경은 사라져. 설정을 적용하고 다시 열까?'))return;
     try{await input('/settings',JSON.stringify(values));location.reload()}catch(e){toast(e.message)}
+  }
+  async function probe(form){
+    const box=$('#probeResult');
+    try{
+      if(!form){await input('/probe','{"stop":true}');box.textContent='연결 테스트 종료';return}
+      const {ip,port,peers}=Object.fromEntries(new FormData(form));
+      const r=await input('/probe',JSON.stringify({ip,port,peers}));
+      box.innerHTML='<p>팀원 PC에서 아래 주소를 3분 안에 열어. 연결 성공 문구가 뜨면 테스트 종료를 눌러.</p><pre>'+esc(r.url)+'</pre><button type="button" class="outline" onclick="reader.probe(null)">테스트 종료</button>';
+    }catch(e){box.textContent=e.message}
   }
   async function team(form){
     try{
@@ -232,7 +243,7 @@ window.reader = (() => {
     else show();
   }
   return {
-    input,setup,checkUpdate,install,panel,configure,team,test,connect(){if(current&&!error&&!busy)mix.attachSession(current,messages)},
+    input,setup,checkUpdate,install,panel,configure,team,probe,test,connect(){if(current&&!error&&!busy)mix.attachSession(current,messages)},
     refresh(){
       if(window.teamView)return mix.reload();
       checkUpdate();

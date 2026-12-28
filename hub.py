@@ -295,16 +295,18 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception:
                         raise ReaderError("설치하지 못했어. ZIP 변경, 파일 권한 및 .hub-backups 폴더를 확인해.") from None
                     self.server.restart=True
-            elif self.path in ("/settings","/team"):
+            elif self.path in ("/settings","/team","/probe"):
                 payload=json.loads(self.rfile.read(length)) if length else {}
                 try:
-                    if self.path=="/team":
+                    if self.path=="/probe":
+                        rows=connections.probe(self.server,payload)
+                    elif self.path=="/team":
                         rows=connections.team(self.server,payload,Handler)
                     elif length:
                         rows=connections.configure(self.server,payload,ROOT)
                     else:
                         rows=connections.settings(self.server)
-                except key_store.StoreError as exc:
+                except (connections.TeamError, key_store.StoreError) as exc:
                     raise ReaderError(str(exc)) from None
                 except (KeyError,ValueError,TypeError,OSError,OverflowError,RuntimeError):
                     raise ReaderError("사내 고정 IP, 포트, 인증서와 개인 키 경로를 확인해." if self.path=="/team" else "로컬 경로와 HTTPS 주소, 모델 ID를 확인해. 폴더 변경 전에는 팀 공유를 꺼야 해.") from None
