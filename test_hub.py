@@ -47,6 +47,43 @@ class ReaderTests(unittest.TestCase):
                     hub.desktop_sessions("ses_c")
                 self.assertEqual(before,path.read_bytes())
 
+    def test_desktop_v2(self):
+        import tempfile
+        import sqlite3
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/"opencode.db"
+            db = sqlite3.connect(path)
+            db.executescript("""
+                CREATE TABLE session_v2(id,title,directory,time_updated,parent_id,time_archived);
+                CREATE TABLE session_message(id,session_id,type,seq,time_created,data);
+                INSERT INTO session_v2 VALUES ('ses_a','질문','/a',1,NULL,NULL),
+                  ('ses_b','다른 프로젝트','/b',2,NULL,NULL),('ses_c','하위','/c',3,'ses_a',NULL),
+                  ('ses_d','보관','/d',4,NULL,123);
+                INSERT INTO session_message VALUES
+                  ('x','ses_a','system',1,0,'{"text":"hidden"}'),
+                  ('y','ses_a','assistant',3,2,'{"content":[{"type":"text","text":"답변"}]}'),
+                  ('z','ses_a','user',2,1,'{"text":"질문"}'),
+                  ('w','ses_b','user',1,1,'{"text":"다른 대화"}');
+            """)
+            with patch("hub.desktop_path", return_value=path):
+                self.assertEqual([r["directory"] for r in hub.desktop_sessions()],["/b","/a"])
+                self.assertEqual([m["text"] for m in hub.desktop_sessions("ses_a")],["질문","답변"])
+                db.executescript("""
+                    CREATE TABLE session_part(message_id,session_id,ordinal,type,data);
+                    INSERT INTO session_message VALUES ('n','ses_a','assistant',4,3,'{}');
+                    INSERT INTO session_part VALUES
+                      ('y','ses_a',0,'text','{"text":"답변"}'),
+                      ('n','ses_a',0,'reasoning','{"text":"hidden"}'),
+                      ('n','ses_a',2,'text','{"text":"둘"}'),
+                      ('n','ses_a',1,'text','{"text":"하나"}');
+                """)
+                db.close()
+                before=path.read_bytes()
+                self.assertEqual([m["text"] for m in hub.desktop_sessions("ses_a")],["질문","답변","하나\n둘"])
+                with self.assertRaises(hub.ReaderError):
+                    hub.desktop_sessions("ses_d")
+                self.assertEqual(before,path.read_bytes())
+
     def test_legacy(self):
         with patch("hub.cli",side_effect=[hub.ReaderError(),{"messages":[]}]) as cli:
             self.assertEqual(hub.conversation(".", "ses_test"), [])

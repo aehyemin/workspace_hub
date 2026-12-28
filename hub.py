@@ -69,6 +69,61 @@ def desktop_path():
     return Path(os.environ.get("OPENCODE_DB") or base/"opencode"/"opencode.db")
 
 
+def desktop_v2_messages(db, sid, directory):
+    """Messages are ordered by seq. Some releases store assistant parts separately."""
+    messages = {}
+    for mid, role, created, raw in db.execute(
+            "SELECT id,type,time_created,data FROM session_message "
+            "WHERE session_id=? AND type IN ('user','assistant') ORDER BY seq,id", (sid,)):
+        data = json.loads(raw)
+        content = data.get("content") or []
+        if isinstance(content, str):
+            content = [dict(type="text", text=content)]
+        parts = [p for p in content if isinstance(p,dict) and not p.get("ignored")]
+        messages[mid] = dict(info=dict(role=role,time=dict(created=created)),
+                             text=data.get("text"), parts=parts)
+    if db.execute("PRAGMA table_info(session_part)").fetchone():
+        split = {}
+        for mid, kind, raw in db.execute(
+                "SELECT message_id,type,data FROM session_part "
+                "WHERE session_id=? AND type IN ('text','tool','tool-call') ORDER BY message_id,ordinal", (sid,)):
+            if mid in messages and messages[mid]["info"]["role"] == "assistant":
+                part = json.loads(raw)
+                if not part.get("ignored"):
+                    split.setdefault(mid, []).append(dict(part,type=kind))
+        for mid, parts in split.items():
+            # A message may also contain a copy of the same parts.
+            if not any(p.get("type") in ("text","tool","tool-call") for p in messages[mid]["parts"]):
+                messages[mid]["parts"] = parts
+    return transcript(dict(info=dict(directory=directory),messages=list(messages.values())))
+
+
+def desktop_rows(db, sid):
+    rows = {}
+    recognized = False
+    for table in ("session_v2", "session"):
+        cols = {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
+        if not {"id","title","directory","parent_id","time_updated"} <= cols:
+            continue
+        recognized = True
+        sql = f"SELECT id,title,directory,time_updated FROM {table} WHERE parent_id IS NULL"
+        if "time_archived" in cols:
+            sql += " AND time_archived IS NULL"
+        if sid is not None:
+            row = db.execute(sql+" AND id=?", (sid,)).fetchone()
+            if row:
+                return table, row[2]
+            continue
+        for i,t,d,u in db.execute(sql+" ORDER BY time_updated DESC"):
+            if isinstance(i,str) and SID.fullmatch(i):
+                rows.setdefault(i,dict(id=i,title=t or i,directory=d or "",updated=u))
+    if not recognized:
+        raise ReaderError("OpenCode 대화방 테이블을 찾지 못했어. 진단 결과에서 Schema와 Missing을 확인해.")
+    if sid is not None:
+        raise ReaderError("대화방 목록을 다시 읽고 선택해.")
+    return list(rows.values())
+
+
 def desktop_sessions(sid=None):
     """Read top-level local conversations only, with no CLI project filter."""
     path = desktop_path()
@@ -79,17 +134,11 @@ def desktop_sessions(sid=None):
             db.execute("PRAGMA query_only=ON")
             db.execute("PRAGMA trusted_schema=OFF")
             db.execute("BEGIN")
-            cols = {r[1] for r in db.execute("PRAGMA table_info(session)")}
-            sql = "SELECT id,title,directory,time_updated FROM session WHERE parent_id IS NULL"
-            if "time_archived" in cols:
-                sql += " AND time_archived IS NULL"
             if sid is None:
-                return [dict(id=i,title=t or i,directory=d or "",updated=u)
-                        for i,t,d,u in db.execute(sql+" ORDER BY time_updated DESC")
-                        if isinstance(i,str) and SID.fullmatch(i)]
-            row = db.execute(sql+" AND id=?", (sid,)).fetchone()
-            if not row:
-                raise ReaderError("대화방 목록을 다시 읽고 선택해.")
+                return desktop_rows(db, None)
+            table, directory = desktop_rows(db, sid)
+            if table == "session_v2":
+                return desktop_v2_messages(db, sid, directory)
             messages = {}
             for mid, created, raw in db.execute(
                     "SELECT id,time_created,data FROM message WHERE session_id=? ORDER BY time_created,id", (sid,)):
@@ -102,7 +151,7 @@ def desktop_sessions(sid=None):
                     part = json.loads(raw)
                     if part.get("type") in ("text","tool","tool-call") and not part.get("ignored"):
                         messages[mid]["parts"].append(part)
-            return transcript(dict(info=dict(directory=row[2]),messages=list(messages.values())))
+            return transcript(dict(info=dict(directory=directory),messages=list(messages.values())))
     except (sqlite3.Error, ValueError, AttributeError, TypeError) as exc:
         raise ReaderError("로컬 DB 형식 또는 읽기 권한을 확인해. 작업 폴더 조회도 사용할 수 있어.") from exc
 
