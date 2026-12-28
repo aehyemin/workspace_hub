@@ -1,37 +1,32 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-016",
+  "task_id": "HUB-017",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "1703b4f6e2cbf7850d18f8420846f836fcfdc578",
-  "code_modified_at": "2026-12-28T09:32:45Z",
-  "title": "사내 모델 대화 분석과 업무별 종합",
-  "request": "최초 전체 분석 후 전체 새로고침 때 추가분만 분석",
+  "source_commit": "a4307d7155b7f2946045ea335deb07f9e8a21f26",
+  "code_modified_at": "2026-12-28T09:43:20Z",
+  "title": "HTTP 팀 접속 옵션",
+  "request": "팀원이 주소로 바로 접속",
   "completed": [
-    "대화 구간별 분석과 중단 후 재개",
-    "저장한 분석 결과 재사용",
-    "업무별 GPT 및 Git 근거 종합",
-    "진행 상황과 중지 버튼"
+    "HTTPS 기본값 유지",
+    "선택한 대역에서 로그인 없는 HTTP 공유",
+    "공유 시간과 중지 설정"
   ],
   "verified": [
-    "Python 30개 테스트",
-    "화면 자동화 로직 테스트",
-    "모의 게이트웨이와 허브 재시작 및 추가분 검증"
+    "Python 테스트 31개",
+    "Node 화면 테스트",
+    "로컬 HTTP 저장본 확인 및 변경 테스트"
   ],
   "pending": [
-    "실제 게이트웨이 응답 확인"
+    "팀원 PC 접속 확인"
   ],
   "validation": [
-    "설정에서 자동 분석 활성화 후 새로고침 전후 건수 확인"
+    "저장 자료와 접속 대역을 확인하고 허용된 환경에서만 사용"
   ],
   "sha256": {
-    "index.html": "905b3ed946f65723e46f929923787525789cfd376aae698eb9fe6a79d186a86c",
-    "reader.js": "5d925d8e24fe9bdbf272feb71b967a03af0f2b0b00950cb9bcc9b4f097e94db4",
-    "hub.py": "650d221647367c746e48dff944659c424b37ed7ba0f1813a48d0350c9a291ccd",
-    "local_hub.py": "37d5f9d641d89f703975d1e3ebe15c9b9cd3dc7191f6419e75625011cedf6b74",
-    "connections.py": "32894e038baa5cb13d3f67ec8529125061a7f04f8f1d8472ecfbc1d0f2359bf4",
-    "test_workspace.py": "39f2209355bbca8168faa0251ff51f05924edfeafdd165d6cf9702117365a382",
-    "test_sharing.py": "ee34f133f9deb6b8a3492e11f33c00a63edfeae71ab829aaa30298a09d0b8539",
-    "test_ui.cjs": "a7235e91c52357efb5bcf2af9673378b5342e31815b760b9bd3be1ab6b6b0257",
-    "index.md": "9c11689a20f36b8676a47b85c8a15a5616d761eaebc3957b474b85ce8d7b92f9"
+    "reader.js": "eaea06e293c4448d4b7d39e3344ffef7cb0704d4675982e0802fd7b41830a822",
+    "connections.py": "988d15d805aed304e35aa99f2c81386f51d010c3200d59bc7ce747829ad38481",
+    "index.md": "27c94136c7039b890e3874667cb4197abfc299075bacf2d6d0985d0f33ed4f59",
+    "test_sharing.py": "c12d791ddcbb41add0b6a4e90c6b6e2136e316d1373bdac9c5914c2f8248e8c7",
+    "test_ui.cjs": "5a3aef338ed8e5ec3d51715e85f5e9a4f7f1d03f1f05757937bf5788b561031f"
   }
 }
