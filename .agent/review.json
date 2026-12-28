@@ -1,42 +1,32 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-006",
+  "task_id": "HUB-007",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "1ddc2a024a6b39fbcb5842342c91b1257ea7d1bb",
-  "code_modified_at": "2026-12-28T07:31:11Z",
-  "title": "API 키 보관과 허브 자동 업데이트",
-  "request": "사용자별 키를 보관하고 새 배포본을 자동으로 적용",
+  "source_commit": "582ee50ee7dd157f42915c637a63d0eef4604c1c",
+  "code_modified_at": "2026-12-28T08:10:08Z",
+  "title": "업데이트 연결 진단",
+  "request": "다운로드와 배포 검증 오류를 구분",
   "completed": [
-    "Windows 자격 증명 관리자 연동",
-    "공개 main ZIP 다운로드 및 코드 교체와 재시작",
-    "이전 설치 파일 백업 및 반입 ZIP 수동 적용"
+    "연결 실패 유형별 상태 표시",
+    "반입 ZIP 검사 결과 별도 표시"
   ],
   "decisions": [
-    "자동 설치는 호스트가 설정을 활성화한 경우에만 허용",
-    "팀 공유 및 미저장 작업이 있으면 보류"
+    "내부 경로나 응답 본문 대신 오류 코드만 표시"
   ],
   "verified": [
-    "Python 테스트 17개",
-    "Node 업데이트 조건 검증",
-    "별도 설치본에서 ZIP 적용 및 서버 재시작"
+    "Python 테스트 19개",
+    "Node 화면 테스트"
   ],
   "pending": [
-    "Windows 자격 증명 관리자와 실제 사내 다운로드 연결 검증"
+    "회사 PC 연결 오류 코드 확인"
   ],
   "validation": [
-    "다음 배포에서는 전체 코드 수정 후 python updater.py --build 새번호 실행 및 release.json 포함"
+    "설정에서 GitHub 연결 및 업데이트 확인 실행"
   ],
   "sha256": {
-    "connections.py": "8f0eb5e577cb48682b5837617461b614deae02e74f9e89effa3f29fde273f959",
-    "hub.py": "d6da2b1b7dd2e86d01a821bbdb4a871cb7644785bdb11ff29b44490e8b9af017",
-    "index.html": "cb196ca97ef6e448c3f14371454b98f58906f1013a82cca2d3233934b8999e1b",
-    "index.md": "ca49f3d056ca3108e24b6243669474f52217521f0a6057676838261bdbc0d147",
-    "local_hub.py": "b08c18decf4f18081092e7510a2118646b0ce4fe4ccc90a8dc4194be7e4d2858",
-    "reader.js": "45f845f0c281b8396e085c241a9c44d5ffbd5f0eb2d6ee5750ce4e1e4cc82e5c",
-    "test_sharing.py": "7fd535a17da3198b29b2bf7c92755daf4fd62e948b36778a2a5bfb2b2ae57f15",
-    "test_ui.cjs": "d065f1e85bd4ea894c045af094fbcdd2318e05fbbfa7edd29a5cc16add79c748",
-    "test_update.py": "2cc799676a1727fa4512aa31bd3297641e8097db47f2149c14c74f3dc569ca99",
-    "updater.py": "ef8d1ee8aa0dfaa748e186a5c3273671ef1283719d919f6cc44826c07a3d98f1",
-    "key_store.py": "cd3f45ea07a73738defc70345d3eca275919c5da35d38bbfabf51cc57d3a2113"
+    "index.md": "f7b330544b199a7773bc167948b57cf788a5bbc8a73ee85c647d847947771f9f",
+    "reader.js": "648cfac26297376ef6b484c13ab700b7e109a44419de5d51ac57be906e873b93",
+    "updater.py": "cbb0236055e41f0b0d60aa56f39bea681342c4ae9e7a882b57c6d4c9d69f17d1",
+    "test_update.py": "b592711f81843650d6d9b80c3e980831d37838bf33f6e1b8dc8862c9764eb51f"
   }
 }
