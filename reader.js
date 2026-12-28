@@ -1,0 +1,109 @@
+// Loaded only by the local Python server.
+window.reader = (() => {
+  const key = 'LOCAL_KEY';
+  let sessions = null, current = null, messages = [], busy = false, error = '';
+  let query = '', titleFilter = '', pos = 0, loaded = '';
+  const limit = 30;
+  const active = () => page === 2 && filter === 1;
+
+  function date(value) {
+    if (!value) return '';
+    const d = new Date(value);
+    return isNaN(d) ? '' : d.toLocaleString('ko-KR');
+  }
+
+  async function load(session = null) {
+    if (busy) return;
+    busy = true;
+    error = '';
+    current = session;
+    if (active()) show();
+    try {
+      const res = await fetch(session ? '/conversation' : '/sessions', {
+        method:'POST', headers:{'X-Hub-Key':key}, body:session ? session.id : ''
+      });
+      const rows = await res.json();
+      if (!res.ok) throw Error(rows.error);
+      if (session) {
+        messages = rows;
+        pos = Math.max(0, Math.ceil(rows.length / limit) - 1);
+      } else {
+        sessions = rows;
+        messages = [];
+      }
+      query = '';
+      loaded = new Date().toLocaleTimeString('ko-KR');
+    } catch (e) {
+      error = e.message;
+    } finally {
+      busy = false;
+      if (active()) render();
+    }
+  }
+
+  function draw() {
+    const target = $('#matches');
+    if (!target) return;
+    const term = (current ? query : titleFilter).trim().toLowerCase();
+    if (!current) {
+      target.innerHTML = list(sessions, (s,i) =>
+        '<div class="item"><div class="grow"><button onclick="reader.open('+i+')">'+esc(s.title)+'</button><div class="sub">'+esc(date(s.updated))+'</div></div>'+icon('next')+'</div>',
+        s => s.title.toLowerCase().includes(term));
+      return;
+    }
+    const found = messages.map((m,i)=>i).filter(i=>!term || messages[i].text.toLowerCase().includes(term));
+    const last = Math.max(0,Math.ceil(found.length/limit)-1);
+    pos = Math.min(pos,last);
+    target.innerHTML = '<div class="flex"><small>메시지 '+found.length+'개 · '+(pos+1)+' / '+(last+1)+'</small>'+
+      '<button class="outline right" '+(!pos?'disabled':'')+' onclick="reader.turn(-1)">이전</button>'+
+      '<button class="outline" '+(pos>=last?'disabled':'')+' onclick="reader.turn(1)">다음</button></div>'+
+      found.slice(pos*limit,(pos+1)*limit).map(i=>{
+        const m = messages[i];
+        return '<section class="panel" id="msg'+i+'"><div class="flex"><strong>'+(m.role==='user'?'나':'OpenCode')+'</strong><small>'+esc(date(m.created))+'</small>'+
+          (term?'<button class="outline right" onclick="reader.context('+i+')">앞뒤 보기</button>':'')+
+          '</div><div style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px">'+esc(m.text)+'</div></section>';
+      }).join('') + (found.length?'':empty);
+  }
+
+  function show() {
+    const view = $('#oc');
+    if (!view) return;
+    view.innerHTML = '<div class="flex">'+(current?'<button class="outline" onclick="reader.back()">목록</button>':'')+
+      '<strong class="grow">'+(current?esc(current.title):'OpenCode 세션')+'</strong><button class="outline" onclick="reader.reload()" '+(busy?'disabled':'')+'>다시 읽기</button></div>';
+    if (busy) {view.innerHTML+='<p>불러오는 중…</p>';return}
+    if (error) {view.innerHTML+='<p role="alert">'+esc(error)+'</p>';return}
+    view.innerHTML += '<p class="lead">'+(current?'사용자와 모델의 대화만 표시 · 한 페이지에 30개':'세션을 선택하면 대화가 열려요.')+'</p>'+
+      '<input id="ocSearch" aria-label="검색" placeholder="'+(current?'이 대화 전체 검색':'세션 제목 검색')+'"><div id="matches"></div>';
+    const input = $('#ocSearch');
+    input.value = current?query:titleFilter;
+    input.oninput = () => {
+      if(current){query=input.value;pos=0}else titleFilter=input.value;
+      draw();
+    };
+    draw();
+  }
+
+  function mount() {
+    $('.navfoot').textContent = 'OpenCode 로컬 조회 · 나머지는 예시';
+    if (page === 7) {
+      const row = $('article').querySelectorAll('.item')[1];
+      if (row) row.querySelector('.pill').textContent = 'Activity에서 조회';
+    }
+    if (!active()) return;
+    $('article').innerHTML = '<h1>Activity</h1><p class="lead">이 PC의 OpenCode 기록을 읽습니다. 다른 탭은 예시입니다.</p>'+
+      tabs(['전체 예시','OpenCode','ChatGPT 예시','Obsidian 예시'])+'<div id="oc"></div>';
+    $('header .desktop').textContent = loaded ? '읽은 시각 '+loaded : '';
+    const btn = $('header .rightMobile');
+    btn.textContent = '세션 목록 갱신';
+    btn.onclick = () => load();
+    if (sessions===null && !busy && !error) load();
+    else show();
+  }
+  return {
+    mount, open:i=>load(sessions[i]), reload:()=>load(current),
+    back(){if (!busy){current=null;messages=[];error='';show()}},
+    turn(n){pos+=n;draw();$('#oc').scrollIntoView()},
+    context(i){query='';pos=Math.floor(i/limit);show();$('#msg'+i).scrollIntoView({block:'center'})}
+  };
+})();
+go(2);
