@@ -1,27 +1,31 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-010",
+  "task_id": "HUB-011",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "c704d6439bbcb58fa6a07843fd7202835717fd1d",
-  "code_modified_at": "2026-12-28T08:32:03Z",
-  "title": "OpenCode 세션 연결 진단",
-  "request": "빈 세션 목록 원인 구분",
+  "source_commit": "60bf650f68da545564f749f918e92d4a641c4a8e",
+  "code_modified_at": "2026-12-28T08:37:00Z",
+  "title": "OpenCode 로컬 대화방 조회",
+  "request": "데스크톱 대화방과 작업 경로 확인",
   "completed": [
-    "설정에서 세션 수 확인",
-    "세션 0개와 검색 결과 없음 구분",
-    "팀 공유 범위 안내"
+    "로컬 SQLite 읽기 전용 조회",
+    "보관 및 하위 세션 제외",
+    "대화방별 경로 표시"
   ],
   "verified": [
-    "Node 화면 테스트"
+    "Node 화면 테스트",
+    "Python 테스트 22개"
   ],
   "pending": [
     "사내 OpenCode 실환경 확인"
   ],
   "validation": [
-    "설정에서 저장된 폴더의 세션 수 확인"
+    "활동 기록에서 모든 로컬 대화방 보기"
   ],
   "sha256": {
-    "reader.js": "cb79be8bfdd6a34fce2744b98c76448b4f7fcbbaa3caf87178a06c23594ffc61",
-    "test_ui.cjs": "dca2e9bdb4bab37843bbfc6df897b356fab4dae2652485f968d4287a1b7493ae"
+    "hub.py": "8b26d7407d3c29c96a4454792fbdf55f025ba2bf75f1cb610c5fcafdd52a1149",
+    "reader.js": "ecd7c33ac7c5f8c7dcbdce929ab8786d645a8a5ba3255d2127116cb4becb6586",
+    "index.md": "bd2691c336e2c69b810c95e67f1bce7d935bd5bb32ffa55640a7057a7957184f",
+    "test_hub.py": "af44835eb3e9c932a4c55f56ccf550678ebc3e084532fce6f561038da85e8687",
+    "test_ui.cjs": "d72dbdc29b4e4ad18fda05b4536bbb84806c364cd802f42ebd292971e07d66cf"
   }
 }
