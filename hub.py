@@ -1,5 +1,6 @@
 """Local OpenCode reader. Python 3.9+, no pip dependencies."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,8 @@ import shutil
 import subprocess
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import webbrowser
+import notes
+import local_hub
 
 ROOT = Path(__file__).resolve().parent
 SID = re.compile(r"ses_[A-Za-z0-9_-]{1,200}")
@@ -55,11 +58,48 @@ def sessions(folder):
     return rows
 
 
+def changes(parts, root=None):
+    """Collect evidence of completed edits, never shell arguments or tool output."""
+    found = []
+    for part in parts:
+        if not isinstance(part, dict) or part.get("type") not in ("tool", "tool-call"):
+            continue
+        state = part.get("state") or {}
+        if not isinstance(state,dict) or state.get("status") not in ("completed","success"):
+            continue
+        tool = part.get("tool") or part.get("name")
+        if tool not in ("edit","write","multiedit","apply_patch"):
+            continue
+        inp = state.get("input") or part.get("input") or {}
+        if not isinstance(inp,dict):
+            continue
+        paths = [inp.get("filePath") or inp.get("path")]
+        patch = inp.get("patchText")
+        if tool == "apply_patch" and isinstance(patch,str):
+            paths = re.findall(r"(?m)^\*\*\* (?:Update|Add) File: (.+)$",patch)
+        for path in paths:
+            if not isinstance(path,str) or not path.strip():
+                continue
+            path=path.strip().replace(chr(92),"/")
+            if root and isinstance(root,str):
+                prefix=root.replace(chr(92),"/").rstrip("/")+"/"
+                if path.startswith(prefix):
+                    path=path[len(prefix):]
+            stamp=state.get("time") or {}
+            row=dict(path=path,modified_at=stamp.get("end") if isinstance(stamp,dict) else None)
+            if tool=="write" and isinstance(inp.get("content"),str):
+                row["sha256"]=hashlib.sha256(inp["content"].encode()).hexdigest()
+            found.append(row)
+    return found
+
+
 def transcript(data):
     messages = data.get("messages") if isinstance(data, dict) else None
     if not isinstance(messages, list):
         raise ReaderError("세션 내보내기 형식을 확인할 수 없어요.")
     rows = []
+    meta = data.get("info") or data.get("session") or {}
+    root = meta.get("directory") if isinstance(meta,dict) else None
     for item in messages:
         if not isinstance(item, dict):
             continue
@@ -75,9 +115,12 @@ def transcript(data):
         if not body and isinstance(item.get("text"), str):
             body = [item["text"]]
         text = "\n".join(body)
-        if text.strip():
+        edits = changes(parts, root) if role=="assistant" else []
+        if text.strip() or edits:
             stamp = info.get("time") or {}
-            rows.append(dict(role=role, text=text, created=stamp.get("created") if isinstance(stamp, dict) else None))
+            created=stamp.get("created") if isinstance(stamp,dict) else None
+            rows.append(dict(role=role, text=text or "파일 수정 · "+", ".join(e["path"] for e in edits),
+                             edits=edits, created=created))
     if messages and not rows:
         raise ReaderError("표시할 사용자 또는 모델의 텍스트를 찾지 못했어요.")
     return rows
@@ -126,9 +169,52 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 <= length <= 512:
+            if not 0 <= length <= (64 * 1024 * 1024 if self.path in ("/gpt-zip","/snapshot") else 32*1024*1024 if self.path=="/state" else 256000 if self.path=="/analyze" else 4096):
                 return self.send_error(400)
-            if self.path == "/sessions":
+            if self.path == "/state":
+                try:
+                    rows = local_hub.state(self.server.workspace,self.rfile.read(length))
+                except (ValueError,TypeError,KeyError,OSError,RecursionError,AttributeError):
+                    raise ReaderError("로컬 업무 파일을 확인해. 저장 한도는 32MB야.") from None
+            elif self.path == "/local":
+                rows = dict(root=str(self.server.workspace or ""),files=local_hub.files(self.server.workspace),
+                            model=local_hub.gateway())
+            elif self.path == "/flow":
+                try:
+                    rows=local_hub.flow(self.server.workspace, self.rfile.read(length).decode("utf8"))
+                except (OSError,ValueError,RecursionError):
+                    raise ReaderError("DataStage 폴더의 JSON 형식과 크기(32MB 이하)를 확인해.") from None
+            elif self.path == "/analyze":
+                payload=json.loads(self.rfile.read(length))
+                try:
+                    rows=local_hub.ask(payload["kind"],payload["content"])
+                except ImportError:
+                    raise ReaderError("모델 분석에는 Python httpx 패키지가 필요해.") from None
+                except Exception:
+                    raise ReaderError("사내 Gateway 주소, 모델 ID, 인증, 인증서와 응답 형식을 확인해.") from None
+            elif self.path == "/notes":
+                folder = self.rfile.read(length).decode("utf8").strip().strip('"')
+                target = Path(folder) if folder else self.server.vault
+                if not target:
+                    raise ReaderError("설정에서 Obsidian 보관함 경로를 먼저 입력해.")
+                if not target.is_absolute() or (os.name == "nt" and str(target).startswith(chr(92)*2)):
+                    raise ReaderError("로컬 보관함의 전체 경로를 입력해.")
+                try:
+                    rows = notes.scan(target)
+                except (OSError, ValueError, RuntimeError):
+                    raise ReaderError("보관함 경로와 읽기 권한을 확인해.") from None
+                self.server.vault = target
+            elif self.path == "/snapshot":
+                try:
+                    rows = notes.snapshot(self.rfile.read(length))
+                except ValueError:
+                    raise ReaderError("ZIP 형식과 크기를 확인해. 압축 해제 기준 최대 256MB, 2만 파일까지 지원해.") from None
+            elif self.path == "/gpt-zip":
+                try:
+                    rows = notes.review_zip(self.rfile.read(length))
+                except ValueError:
+                    raise ReaderError("ZIP 안의 .agent/context.json, review.json 또는 tasks.json을 확인해.") from None
+            elif self.path == "/sessions":
                 rows = sessions(self.server.folder)
                 self.server.ids = {r["id"] for r in rows}
             elif self.path == "/conversation":
@@ -139,7 +225,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 return self.send_error(404)
             self.send(200, "application/json", json.dumps(rows, ensure_ascii=False).encode())
-        except (ValueError, TypeError, AttributeError, ReaderError) as e:
+        except (ValueError, TypeError, AttributeError, ReaderError, OSError, RecursionError) as e:
             msg = str(e) if isinstance(e, ReaderError) else "세션 데이터 형식을 확인하세요."
             self.send(400, "application/json", json.dumps({"error": msg}).encode())
 
@@ -147,6 +233,8 @@ class Handler(BaseHTTPRequestHandler):
 def make_server(folder):
     server = HTTPServer(("127.0.0.1", 0), Handler)
     server.folder = folder
+    server.vault = None
+    server.workspace = None
     server.host = "127.0.0.1:" + str(server.server_port)
     server.key = secrets.token_hex(24)
     server.ids = set()
@@ -156,10 +244,13 @@ def make_server(folder):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--project", default=Path.cwd(), type=Path)
+    parser.add_argument("--workspace", type=Path, default=Path.home()/"WorkspaceHub-Local")
     args = parser.parse_args()
     if not args.project.is_dir():
         parser.error("Project directory not found")
     with make_server(args.project.resolve()) as app:
+        app.workspace = local_hub.prepare(args.workspace, ROOT)
+        print("Local workspace:", app.workspace, flush=True)
         url = "http://" + app.host + "/"
         print(url, "  Ctrl+C to stop", flush=True)
         webbrowser.open(url)

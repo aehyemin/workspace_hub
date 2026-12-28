@@ -1,0 +1,53 @@
+const fs=require('fs'),assert=require('assert'),vm=require('vm');
+const el={},element=s=>el[s]??={innerHTML:'',style:{},addEventListener(){},classList:{remove(){}},scrollIntoView(){this.scrolled=true}};
+const ctx={document:{querySelector:element,addEventListener(){}},scrollTo(){},fetch:async url=>({ok:true,json:async()=>url==='/sessions'?[{title:'테스트',id:'ses_01'}]:Array.from({length:1001},(_,i)=>({role:'user',text:'항목 '+i+'<img>'}))})};
+ctx.window=ctx;vm.createContext(ctx);
+vm.runInContext(fs.readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0],ctx);
+ctx.clearTimeout=()=>{};ctx.setTimeout=()=>1;
+const run=s=>vm.runInContext(s,ctx);
+for(let i=0;i<=10;i++){
+ run('go('+i+')');
+ assert(el.article.innerHTML.length>70);
+}
+run('go(7)');assert(el.article.innerHTML.includes('2026-12-24.md'));
+const plan=run('versionPlan');
+const g={type:'ChatGPT',versions:[{path:'loader.py',modified_at:'2026-12-24T08:00:00+09:00'}]};
+const o={type:'OpenCode',rows:[{edits:[{path:'loader.py',modified_at:'2026-12-24T09:00:00+09:00'}]},{text:'later question'}]};
+assert.equal(plan([o,g])[0].current.r.type,'OpenCode');
+g.versions[0].modified_at='2026-12-24T13:00:00+09:00';
+assert.equal(plan([o,g])[0].current.r.type,'ChatGPT');
+g.versions[0].modified_at=null;
+assert.equal(plan([o,g])[0].current,null);
+g.versions[0].sha256=o.rows[0].edits[0].sha256='c'.repeat(64);
+assert.equal(plan([o,g])[0].status,'내용 동일');
+g.versions[0].check='mismatch';assert.equal(plan([o,g])[0].current,null);
+assert.equal(plan([{versions:[{path:'x/a.py'},{path:'y/a.py'}]}]).length,2);
+const shape=run('flowShape')({pipelines:[{nodes:[{id:'a',name:'Source'},{id:'b',name:'Transformer',inputs:[{links:[{node_id_ref:'a'}]}]}]}],password:'secret'});
+assert.equal(shape.nodes.length,2);assert.equal(shape.edges[0].join('→'),'a→b');assert(!shape.flat.has('password'));
+const repo=run('repos');
+assert(repo.link({repo:'test/repo',commit:'a'.repeat(40)}).includes('/commit/'));
+assert(!repo.link({repo:'test/repo'}).includes('/commit/'));
+assert(!repo.link({repo:'evil.com/?x'}));
+assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'));
+(async()=>{
+ const m=run('mix');
+ await m.addFile({name:'review.json',text:async()=>JSON.stringify({title:'DataStage',summary:'테스트',zip_checks:{'loader.py':'mismatch'},artifacts:g.versions})});
+ m.attachSession({id:'ses_x',title:'loader.py'},[{role:'assistant',text:'<img>',edits:o.rows[0].edits}]);
+ assert(el.article.innerHTML.includes('ZIP 대조 필요'));
+ assert(!el.article.innerHTML.includes('<img>'));
+ let saved;
+ ctx.reader={mount(){},input:async(path,body)=>{if(body)saved=JSON.parse(body).data;return {revision:'rev',data:saved}}};
+ await m.restore();
+ repo.data.push({repo:'owner/demo',branch:'main',area:'예시',who:'내 저장소',changes:[],files:new Map([['a','hash']]),commit:'a'.repeat(40)});
+ m.git(0);
+ m.attach({type:'로컬',id:'doc',title:'doc',text:'문서'});
+ m.attach({type:'Obsidian',id:'note',title:'note',text:'메모',part:{tasks:[]}});
+ await m.saveLocal();
+ assert.equal(saved.groups[0].items.length,5);
+ const other={...ctx,window:null};other.window=other;vm.createContext(other);
+ vm.runInContext(fs.readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0],other);
+ await vm.runInContext('mix.restore()',other);
+ assert(vm.runInContext('mix.view()',other).includes('출처 5종'));
+ assert.equal(vm.runInContext('repos.data[0].files.get("a")',other),'hash');
+ console.log('UI tests OK')
+})()
