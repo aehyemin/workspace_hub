@@ -1,9 +1,9 @@
 {
   "repository": "aehyemin/workspace_hub",
-  "build": 2026122804,
+  "build": 2026122805,
   "sha256": {
-    "index.html": "cb196ca97ef6e448c3f14371454b98f58906f1013a82cca2d3233934b8999e1b",
-    "reader.js": "13a5291beb69f918d4b313e44d617fea07d09499cfda2aab195f3ac686b4c1c2",
+    "index.html": "abf8cbcf128cd198bfae41103f31ba0b82be9803ac663514322768edcde7bd14",
+    "reader.js": "bbda9386fe2027d5f2b90234344a1633c1ac383714bf832b733d19ccde927b83",
     "hub.py": "d6da2b1b7dd2e86d01a821bbdb4a871cb7644785bdb11ff29b44490e8b9af017",
     "handoff.py": "0268afbf25d86252e9a3ae4cf46b3c6ac542cd32ea2f72a6fbddc39fbc5282ff",
     "local_hub.py": "b08c18decf4f18081092e7510a2118646b0ce4fe4ccc90a8dc4194be7e4d2858",
@@ -16,9 +16,9 @@
     "test_hub.py": "1cb136863f57cc216fb435dc6405b655ae07409cf5c7b7a2410d10b1e166febd",
     "test_sharing.py": "7fd535a17da3198b29b2bf7c92755daf4fd62e948b36778a2a5bfb2b2ae57f15",
     "test_workspace.py": "eb9bb2a4a38bd5135880faa6ffd82f06ef1bf9d0fb3cd399996e5d8c1ed00ac5",
-    "test_ui.cjs": "d065f1e85bd4ea894c045af094fbcdd2318e05fbbfa7edd29a5cc16add79c748",
+    "test_ui.cjs": "8f8a673c0b70a303c2459454bd3bed523d79fb29001de7e9cac8170b5fea7092",
     "test_update.py": "87dadcdd92156cb9ed50386bfd37ab0550b39703a2222a13c386b39c5c2151a5",
     ".agent/index.md": "67720d283f8e83525b5bc4019ffda52a850d7cfb8ea1004b6e9a1c5489be57ce",
-    ".agent/review.json": "2452fd232c4c2f890df1d1b70e29098f950d794130abdaa178f14b0b0992053a"
+    ".agent/review.json": "87ddbd404fbbfc063d048a68a05468cde69848cee8028858f9d71f2113b2c90b"
   }
 }
