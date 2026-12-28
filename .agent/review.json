@@ -1,27 +1,31 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-012",
+  "task_id": "HUB-013",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "137dc88017cbf09c09f7f21136ddcc05edd7e193",
-  "code_modified_at": "2026-12-28T08:59:18Z",
-  "title": "OpenCode 2.x 로컬 대화방 조회",
-  "request": "지원하지 않는 DB 구조 오류 해결",
+  "source_commit": "13599091320eadd260c69948a4984e8793999179",
+  "code_modified_at": "2026-12-28T09:10:48Z",
+  "title": "팀 접속 설정",
+  "request": "고정 IP로 팀 접속 확인",
   "completed": [
-    "session 및 session_v2 조회",
-    "session_message와 session_part 지원"
+    "팀원 IPv4 제한",
+    "자료 없는 3분 연결 테스트",
+    "HTTPS 팀 공유"
   ],
   "verified": [
     "Node 화면 테스트",
-    "Python 테스트 23개"
+    "Python 테스트 25개"
   ],
   "pending": [
-    "사내 OpenCode 실환경 확인"
+    "실환경 연결 확인"
   ],
   "validation": [
-    "활동 기록에서 모든 로컬 대화방 보기"
+    "허용된 PC에서 테스트 후 HTTPS 로그인 확인"
   ],
   "sha256": {
-    "hub.py": "1d150cf94c4c0438d95ee83b03f1b89902d9c20e8d3859e12f864c31171725c2",
-    "test_hub.py": "cf7924398b4fa8ca299701ba6b0bfb7429c5100f12d15298c15b0fcd3cea9269"
+    "connections.py": "f375cda04207f00e3b63a67395a2a21616a54dd4a38ee03957ef680bd9ae2520",
+    "hub.py": "db114d37a947630da420d4051a8f9dd791b4c6fea0d0d7f97414f8f59dd87153",
+    "reader.js": "ee3594f41828370ec0c3ffad5ec251306f700a1d6fec00c566d9f86f41a2c3ac",
+    "test_sharing.py": "18dc9127c992fb643eb141ea3c7adcf3426b5dc8ae66e7a2589d10c6c48f22b3",
+    "index.md": "e7efc0c723659ac39f083da4147f1d9db6ef283e162e2935c9ccb8518703c032"
   }
 }
