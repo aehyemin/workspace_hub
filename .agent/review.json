@@ -1,29 +1,27 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-009",
+  "task_id": "HUB-010",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "041f2cc343ba0cedde68d8e79c5f6ce0efb62a41",
-  "code_modified_at": "2026-12-28T08:26:13Z",
-  "title": "업무 화면 가독성 개선",
-  "request": "대화와 업무 기록을 읽기 편하게 정리",
+  "source_commit": "c704d6439bbcb58fa6a07843fd7202835717fd1d",
+  "code_modified_at": "2026-12-28T08:32:03Z",
+  "title": "OpenCode 세션 연결 진단",
+  "request": "빈 세션 목록 원인 구분",
   "completed": [
-    "본문 줄 간격과 블록 간격 조정",
-    "질문과 답변 구분 및 최근 세션 정렬",
-    "저장소 ZIP 파일 목록 검색"
+    "설정에서 세션 수 확인",
+    "세션 0개와 검색 결과 없음 구분",
+    "팀 공유 범위 안내"
   ],
   "verified": [
-    "Python 테스트 21개",
     "Node 화면 테스트"
   ],
   "pending": [
     "사내 OpenCode 실환경 확인"
   ],
   "validation": [
-    "활동 기록에서 최근 세션 열기 및 본문 검색"
+    "설정에서 저장된 폴더의 세션 수 확인"
   ],
   "sha256": {
-    "index.html": "abf8cbcf128cd198bfae41103f31ba0b82be9803ac663514322768edcde7bd14",
-    "reader.js": "bbda9386fe2027d5f2b90234344a1633c1ac383714bf832b733d19ccde927b83",
-    "test_ui.cjs": "8f8a673c0b70a303c2459454bd3bed523d79fb29001de7e9cac8170b5fea7092"
+    "reader.js": "cb79be8bfdd6a34fce2744b98c76448b4f7fcbbaa3caf87178a06c23594ffc61",
+    "test_ui.cjs": "dca2e9bdb4bab37843bbfc6df897b356fab4dae2652485f968d4287a1b7493ae"
   }
 }
