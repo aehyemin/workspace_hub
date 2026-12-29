@@ -324,10 +324,6 @@ class AnalysisJob:
             identity=[name,*self.scope] if any(self.scope) else name
         answer,cached=local_hub.analyze_cached(self.root,self.config,self.kind,identity,units,meta,
                                                self.stop,self.advance,self.restore)
-        if self.kind=="session_summary" and answer["confident"]:
-            label=answer["area"]+" / "+answer["topic"]
-            if label not in self.existing:
-                self.existing.append(label)
         self.cached+=int(cached)
         return answer
 

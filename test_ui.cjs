@@ -69,21 +69,15 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  run('go(12)');assert(!el.article.innerHTML.includes('Flow 분석'));
  assert(el.article.innerHTML.includes('내부 문서'));
  ctx.reader.input=async()=>({skipped:[],notes:[{path:'2026-12-24.md',sections:[
- {line:1,title:'LIMS 페이징',text:'조회',tasks:[]},
- {line:3,title:'SAP 공통코드',text:'코드그룹 판별',tasks:[]},
+ {line:1,title:'LIMS 페이징',text:'완료: 조회 테스트',tasks:[]},
+ {line:3,title:'SAP 공통코드',text:'진행 중: 코드그룹 판별',tasks:[]},
  {line:5,title:'EAM',text:'회의',tasks:[]}]}]});
  await m.scan('demo');m.daily(0);m.daily(0);
- assert.equal(JSON.parse(m.modelInput()).records.length,1);
- assert(!m.view().includes('파일별 기준 버전'));
- run('go(11)');assert(el.article.innerHTML.includes('#LIMS'));
- run('go(12)');assert(el.article.innerHTML.includes('#SAP'));
- m.open(0);
- m.applyModel('[{"i":0,"area":"SAP","topic":"미등록","confident":true}]');
- assert.equal(JSON.parse(m.modelInput()).records.length,1);
- m.applyModel('[{"i":0,"area":"공통코드","topic":"검증","confident":true}]');
+ m.open(0);assert(!m.view().includes('파일별 기준 버전'));
  assert.equal(JSON.parse(m.modelInput()).records.length,0);
- run('go(12)');assert(el.article.innerHTML.includes('#EAM'));
- m.addArea('지원');run('go(13)');assert(el.article.innerHTML.includes('지원'));
+ run('go(0)');
+ for(const t of ['지금까지 한 일','하고 있는 일','조회 테스트','코드그룹 판별'])assert(el.article.innerHTML.includes(t),t);
+ assert(!el.aside.innerHTML.includes('프로젝트'));
  console.log('UI tests OK')
 })();
 
@@ -180,8 +174,8 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  }
  ev('go(8)');
  assert(!get('article').innerHTML.includes('type="file"'));
- assert.equal(saved.groups[0].items.length,46);
- assert.equal(saved.groups.find(g=>g.name==='DataStage / 페이징').items.length,2);
+ assert.equal(saved.groups[0].items.length,0);
+ assert.equal(saved.groups.find(g=>g.name==='페이징').items.length,1);
  await ui.reader.sync(true);
  assert.equal(reads,47);
  sessions[0].updated=2;version=2;
@@ -191,7 +185,12 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert.equal(flat().find(r=>r.id==='ses_0').rows[1].text,'답변2');
  assert(flat().find(r=>r.type==='Git').text.includes('수정 · paging.py'));
  assert.equal(flat().find(r=>r.id==='ses_0').refIndex,0);
- m.open(0);m.remove(0);await ui.reader.sync(true);await m.saveLocal();
+ assert.equal(r.data[0].history.length,1);
+ r.data[0].person='팀원';
+ ev("manualWork.push({who:'팀원',title:'입력 검증',detail:'빈 값 처리',active:true,time:1});go(0)");
+ assert(get('article').innerHTML.includes('팀원'));assert(get('article').innerHTML.includes('빈 값 처리'));
+ ev('finishWork(0)');await m.saveLocal();assert.equal(saved.manualWork[0].active,false);
+ m.open(saved.groups.findIndex(g=>g.items.some(x=>x.id==='ses_0')));m.remove(0);await ui.reader.sync(true);await m.saveLocal();
  assert.equal(flat().length,48);
  assert.equal(reads,49);
  console.log('Context sync OK');
@@ -228,7 +227,7 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
      if(url==='/auto-analysis'){
        const p=JSON.parse(opts.body);requests.push(p);
        return {done:true,job:'abc',processed:1,total:1,cached:0,results:[{index:0,answer:p.kind==='session_summary'?
-        {area:'공통코드',topic:'판별',goal:'분석',confident:true,result:'확인'}:'종합 결과'}]};
+        {area:'공통코드',topic:'판별',goal:'분석',confident:true,result:'확인'}:JSON.stringify({part:'원천 조회',goal:'처리 개선',problem:'시간 초과',completed:'종합 결과',in_progress:'조회 성능 테스트',pending:'다음 단계'})}]};
      }
      throw Error('unexpected '+url);
    }})};
@@ -240,9 +239,9 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  await ui.reader.setup();await new Promise(r=>setImmediate(r));
  assert.equal(requests.length,2);
  assert.equal(requests[0].restore,false);
- assert.equal(requests[1].entries[0].name,'공통코드 / 판별');
+ assert.equal(requests[1].entries[0].name,'페이징');
  assert(requests[1].entries[0].content.join('').includes('확인'));
- m.open(2);assert(m.view().includes('종합 결과'));
+ m.open(1);assert(m.view().includes('종합 결과'));
  assert(!m.view().includes('사내 모델 종합 준비'));
  assert(m.view().includes('관련 대화와 자료'));
  assert.equal(ui.reader.remaining({processed:3,total:10,cached:2},60000),'');
@@ -250,9 +249,10 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert(ui.reader.analysisPanel().includes('완료'));
  ev('go(0)');assert(get('article').innerHTML.includes('완료 · 1단계 대화 요약'));assert.equal(typeof ui.reader.stopAnalysis,'function');
  await tick();assert.equal(requests.length,2);
- m.move(0,1);
+ for(const t of ['원천 조회','조회 성능 테스트','종합 결과','시간 초과'])assert(get('article').innerHTML.includes(t),t);
+ assert(!get('article').innerHTML.includes('다음 단계'));
  await ui.reader.sync(true,true);
- assert.equal(requests[3].entries[0].name,'DataStage / 페이징');
+ assert.equal(requests[3].entries[0].name,'페이징');
  version++;await tick();assert.equal(requests.length,6);
  await tick();assert.equal(requests.length,6);
  m.open(1);

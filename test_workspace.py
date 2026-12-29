@@ -12,6 +12,13 @@ import local_hub
 
 
 class WorkspaceTests(TestCase):
+    def test_work_progress_without_project(self):
+        fields=dict(part="입력 검증", goal="누락 확인", completed="파일 확인", in_progress="빈 값 검사")
+        summary=local_hub._summary(json.dumps(fields),[])
+        for k, v in fields.items():
+            self.assertEqual(summary[k],v)
+        self.assertFalse(summary["confident"])
+
     def test_note(self):
         data = notes.parse("2026-12-24.md", "## DataStage\n- [ ] 내일까지 테스트\n## 공통코드\n- [x] 완료\n모레 검토 필요\n![[Pasted image.png]]")
         self.assertEqual(data["sections"][0]["tasks"][0]["due"], "2026-12-25")

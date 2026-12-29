@@ -68,7 +68,7 @@ window.reader = (() => {
         return;
       }
       target.innerHTML = list(sessions, (s,i) =>
-        '<div class="item"><div class="grow"><button onclick="reader.open('+i+')">'+esc(s.title)+'</button><div class="sub">'+esc(categoryOf(s.title))+' · '+esc(date(s.updated))+(s.directory?'<br>'+esc(s.directory):'')+'</div></div>'+icon('next')+'</div>',
+        '<div class="item"><div class="grow"><button onclick="reader.open('+i+')">'+esc(s.title)+'</button><div class="sub">'+esc(date(s.updated))+(s.directory?'<br>'+esc(s.directory):'')+'</div></div>'+icon('next')+'</div>',
         s => (s.title+' '+categoryOf(s.title)+' '+(s.directory||'')).toLowerCase().includes(term));
       if(term && !sessions.some(s => (s.title+' '+categoryOf(s.title)+' '+(s.directory||'')).toLowerCase().includes(term)))
         target.innerHTML='<p>세션 '+sessions.length+'개 중 검색 결과가 없어. <button class="outline" onclick="reader.clearSearch()">검색 초기화</button></p>';
@@ -102,7 +102,7 @@ window.reader = (() => {
       const request=messages.find(m=>m.role==='user')?.text||'';
       const result=messages.filter(m=>m.role==='assistant').pop()?.text||'';
       view.querySelector?.('input')?.insertAdjacentHTML('beforebegin',
-        '<section class="soft" style="overflow-wrap:anywhere"><b>'+esc(categoryOf(current.title+' '+request))+
+        '<section class="soft" style="overflow-wrap:anywhere"><b>'+'대화 요약'+
         '</b><p>첫 요청 · '+esc(request.slice(0,180))+'</p><p>마지막 답변 · '+esc(result.slice(0,240))+
         '</p>'+(desktop&&!mix.excluded?.({type:'OpenCode',id:current.id})?'':'<button class="outline" onclick="reader.connect()">다시 연결 · '+esc(mix.groupName())+'</button>')+'</section>');
     }
@@ -287,7 +287,7 @@ window.reader = (() => {
     const btn=$('#analysisStop');if(btn)btn.hidden=!running;
   }
   function analysisPanel(){
-    if(!config?.autoAnalysis)return '<p class="sub">키워드로 자동 분류 · <button class="link" onclick="go(7)">사내 모델 자동 분석 설정</button></p>';
+    if(!config?.autoAnalysis)return '<p class="sub"><button class="link" onclick="go(7)">사내 모델 자동 분석 설정</button></p>';
     return '<p id="analysisStatus" role="status">'+esc(modelStatus||'사내 모델 대기 중')+'</p>'+
       '<button id="analysisStop" class="outline" '+(running?'':'hidden')+' onclick="reader.stopAnalysis()">분석 중지</button>';
   }
@@ -315,7 +315,7 @@ window.reader = (() => {
         const label=sessions?'1단계 대화 요약':'2단계 업무 요약';
         const start=Date.now();
         showModelStatus((restore?'이전 분석 확인 중':'AI 요약 중')+' · '+label+' '+entries.length+'건');
-        const payload={kind,restore,entries,areas:mix.areaNames(),existing:mix.existingNames()};
+        const payload={kind,restore,entries,areas:[],existing:[]};
         let state=await input('/auto-analysis',JSON.stringify(payload));
         jobKey=state.job;
         while(!state.done){
@@ -338,7 +338,7 @@ window.reader = (() => {
     }catch(e){showModelStatus('자동 분석 중단 · '+e.message+' · 전체 새로고침으로 이어서 진행해.')}
     finally{
       running=false;jobKey='';showModelStatus(modelStatus);
-      if([0,8].includes(page)||page>=11||page===2&&filter===2){
+      if([0,3,8].includes(page)||page>=11||page===2&&[2,6].includes(filter)){
         if(!$('dialog').open&&!document.activeElement?.matches?.('input,textarea,select'))render()
       }
     }
@@ -428,24 +428,28 @@ window.reader = (() => {
     const plain=window.teamView?window.location?.protocol==='http:':config?.team?.startsWith('http://');
     $('.navfoot').textContent = plain?'HTTP 공유 · 로그인 없음':window.teamView?'팀 공유':config?.team?'팀 공유 중':'로컬 조회';
   }
+  function sourceTabs(){return tabs(['OpenCode','ChatGPT','Obsidian','내부 문서','Flow 분석','업무 기록'],1)}
   function mount() {
     mountFooter();
+    if(page===2&&filter>=4){
+      $('article').innerHTML='<h1>자료</h1>'+sourceTabs()+(filter===4?localDesk.documents():filter===5?localDesk.view():mix.view());return
+    }
     if(page===2&&filter===2&&mix.gptActivity){
-      $('article').innerHTML='<h1>대화와 메모</h1>'+tabs(['OpenCode','ChatGPT','Obsidian'],1)+mix.gptActivity();return
+      $('article').innerHTML='<h1>자료</h1>'+sourceTabs()+mix.gptActivity();return
     }
     if(page===2&&filter&&(window.teamView||filter===2)){
-      $('article').innerHTML='<h1>대화와 메모</h1>'+tabs(['OpenCode','ChatGPT','Obsidian'],1)+
+      $('article').innerHTML='<h1>자료</h1>'+sourceTabs()+
         (filter===1?'<p class="soft">팀 화면에는 업무에 연결하고 저장한 대화만 보여. 전체 세션은 허브를 실행한 PC에서 run.bat이 연 로컬 주소로 확인해.</p>':'')+mix.sharedActivity(filter);return
     }
     if(page===2&&filter===3){
-      $('article').innerHTML='<h1>대화와 메모</h1>'+tabs(['OpenCode','ChatGPT','Obsidian'],1)+mix.notesView();
+      $('article').innerHTML='<h1>자료</h1>'+sourceTabs()+mix.notesView();
       mix.noteList();return
     }
 
 
     if (!active()) return;
-    $('article').innerHTML = '<h1>대화와 메모</h1><p class="lead">대화와 메모 원문을 찾아봐. OpenCode 대화는 자동으로 분류돼.</p>'+
-      tabs(['OpenCode','ChatGPT','Obsidian'],1)+'<div id="oc"></div>';
+    $('article').innerHTML = '<h1>자료</h1><p class="lead">대화와 메모 원문을 찾아봐.</p>'+
+      sourceTabs()+'<div id="oc"></div>';
     if (loaded) $('article .lead').textContent += ' 마지막 조회 '+loaded;
     if (sessions===null && !busy && !error) load();
     else show();
@@ -476,7 +480,7 @@ window.reader = (() => {
       status.textContent='OpenCode 세션 목록 확인 중…';
       try{
         const rows=await input('/sessions','');
-        status.textContent=config.project+' · 세션 '+rows.length+'개. '+(rows.length?'대화와 메모에서 다시 읽기를 눌러.':'같은 폴더에서 opencode session list --format json 결과를 확인해.');
+        status.textContent=config.project+' · 세션 '+rows.length+'개. '+(rows.length?'자료에서 다시 읽기를 눌러.':'같은 폴더에서 opencode session list --format json 결과를 확인해.');
       }catch(e){status.textContent=e.message}
       finally{button.disabled=false}
     },

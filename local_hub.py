@@ -78,18 +78,22 @@ def ask(kind, content, config=None):
         "test": "Reply OK only.",
         "session_summary": (
             "OpenCode 대화의 실무 기록을 갱신해. previous가 있으면 기존 요약에 records의 새 발언을 시간순으로 반영해. "
-            "제목이나 키워드보다 실제 요청과 처리 내용을 우선해. area는 meta.areas 중 하나, topic은 세부 업무명만 써. "
-            "meta.existing 중 같은 업무가 있으면 이름을 유지해. 특정 분야가 불확실하거나 여러 업무가 섞이면 confident=false. "
-            "JSON 객체 하나만 반환해. confident는 불리언이고 나머지는 한국어 문자열로 각 500자 이내로 써. "
-            "필드는 area, topic, confident, goal(목표), problem(문제와 발생 위치), actions(진행 과정), "
-            "decisions(확정된 결정과 근거), result(구현 및 검증 결과), pending(미해결과 다음 할 일)이야. "
+            "프로젝트나 담당자를 추측하지 마. JSON 객체 하나만 반환해. 각 값은 500자 이내 한국어 문자열이야. "
+            "part에는 실제 시스템과 처리 단계 또는 파일명을 적고, goal에는 구체적인 작업을 적어. "
+            "problem은 원인이나 제약, actions는 처리 과정, decisions는 결정 근거, result는 확인된 결과, pending은 남은 일이야. "
+            "completed는 실제로 한 행동과 검증 결과만 적고, in_progress는 마지막 발언 시점에 착수해 진행 중인 작업만 적어. "
+            "계획, 권고, 아직 하지 않은 일은 pending에만 적어. 끝났거나 취소된 일은 in_progress에서 빼. "
             "내용이 없으면 빈 문자열, 목표를 모르면 goal은 확인 필요로 적어. 제안과 실행을 구분하고 파일명과 핵심 수치를 보존해. "
             "나중에 취소하거나 완료한 사항은 현재 할 일에서 제거해. 비밀 값은 출력하지 마."),
         "work_summary": (
-            "동일 업무의 OpenCode 분석, GPT 작업 기록, Git 변경 목록과 제공된 메모, 문서 정보를 종합해. 문서 경로만 보고 본문이나 완료 여부를 추측하지 마. previous는 앞부분까지의 요약이야. "
-            "새 records를 반영한 전체 요약을 1500자 이내로 써. 목표, 문제 위치와 원인, 해결 과정, 결정 근거, "
-            "현재 검증 상태, 남은 일을 간결하게 구분해. 출처 이름을 적고 제안과 실행을 구별해. Git 파일명만으로 구현을 단정하지 마. "
-            "대화 시각으로 코드 최신 여부를 결정하지 말고 버전 근거가 충돌하면 확인 필요로 남겨. 비밀 값은 출력하지 마."),
+            "같은 작업의 대화, 코드 변경, 메모를 시간과 버전 근거로 종합해. 프로젝트를 분류하지 마. "
+            "previous는 이전 요약이야. 최신 결과를 우선하고 중복은 합쳐. 시각이 불분명하면 순서를 추정하지 마. "
+            "JSON 객체 하나만 출력해. 각 값은 간결한 한국어 문자열이며 근거가 없으면 빈 문자열로 둬. "
+            "part는 구체적인 시스템과 처리 단계 또는 대상 파일, goal은 작업 목적, problem은 문제 위치와 원인, "
+            "completed는 실제로 해낸 조치와 확인된 결과, in_progress는 마지막 기록에서 착수해 진행 중인 작업, "
+            "pending은 미착수 과제나 제안, evidence는 판단에 쓴 출처와 근거야. "
+            "완료·중단·취소된 작업을 진행 중에 넣지 마. 계획이나 다음 단계만으로 진행 중이라 하지 마. "
+            "문서명이나 Git 변경만으로 구현이나 테스트 성공을 단정하지 마. 비밀 값은 출력하지 마."),
         "diff": "두 파일의 실제 변경 차이, 양쪽에서 유지해야 할 로직, 충돌 위험과 검증 방법을 설명해. 코드를 실행하지 마.",
         "classify": "각 기록에 대해 입력 areas 중 한 분야와 구체적인 세부 업무를 정해. 기존 existing의 같은 업무 이름을 우선 사용해. topic에는 분야를 빼고 세부 업무명만 넣어. 시스템명만으로 판단하거나 서로 다른 업무가 섞이면 confident는 false야. JSON 배열만 출력해. 각 원소는 i(입력 정수), area(문자열), topic(문자열), confident(불리언) 필드를 가져.",
         "repo": "ZIP 간 변경 파일명과 상태만 제공된다. 업무 분야, 변경 범위, 주의해서 검토할 파일과 테스트 항목을 정리해. 파일명에서 구현 내용이나 완료 여부를 단정하지 마.",
@@ -195,16 +199,16 @@ def _summary(raw,areas):
         text=re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$","",text,flags=re.I)
         obj=json.loads(text)
         out={}
-        for k in ("area","topic","goal","problem","actions","decisions","result","pending"):
+        for k in ("part","completed","in_progress","area","topic","goal","problem","actions","decisions","result","pending"):
             v=obj.get(k,"")
             if isinstance(v,list) and all(isinstance(x,str) for x in v):
                 v="\n".join(v)
             if not isinstance(v,str) or len(v)>1800:
                 raise InvalidSummary()
             out[k]=v.strip()
-        if not out["goal"] or not isinstance(obj.get("confident"),bool):
+        if not out["goal"]:
             raise InvalidSummary()
-        out["confident"]=obj["confident"]
+        out["confident"]=obj.get("confident") is True
         if out["area"] not in areas or not 0<len(out["topic"])<=90 or "\n" in out["topic"]:
             out["confident"]=False
         if not out["confident"]:
@@ -231,7 +235,7 @@ def analyze_cached(root,config,kind,identity,units,meta,stop,progress,restore=Fa
     folder.mkdir(exist_ok=True,mode=0o700)
     if not local_file(folder):
         raise ValueError("storage")
-    key=_digest([1,config["url"],config["model"],kind,identity])
+    key=_digest([2 if kind=="work_summary" else 1,config["url"],config["model"],kind,identity])
     path=folder/(key+".json")
     saved={}
     if path.exists():

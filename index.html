@@ -171,6 +171,20 @@ small,.pill,.src,.status,.navfoot,aside small,.message time{font-size:max(12px,.
 .record-tools button{margin:8px 12px 0 0}
 .hub-import label{display:block;margin:14px 0}
 .hub-import select,.hub-import input{width:100%;margin-top:6px}
+
+.person{margin:24px 0 32px;overflow-wrap:anywhere}
+.person h2{font-size:18px;margin:0 0 12px}
+.workcols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.workcols>section{border:1px solid #e0e6e4;padding:16px 19px;border-radius:13px}
+.workcols h3{font-size:14px;margin:0 0 6px;display:flex;align-items:center;gap:8px}
+.workcols h3:before{content:'';display:block;width:8px;height:8px;background:#7b8b95;border-radius:50%}
+.workcols section+section h3:before{background:#13856c}
+.workline{padding:13px 0;overflow-wrap:anywhere}
+.workline+.workline{border-top:1px solid #e8edeb}
+.workline p{margin:4px 0;color:#43534e;line-height:1.65;font-size:13px}
+.workline small{display:block;margin-top:5px;font-size:12px;color:#65716d}
+.workline button.grow{min-width:0;overflow-wrap:anywhere}
+@media(max-width:740px){.workcols{grid-template-columns:1fr;gap:10px}}
 </style>
 <aside></aside><main><button id="menu" aria-label="메뉴 펼치기" onclick="toggleSide()"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" fill="none"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M8 3v14"/></svg></button><article></article></main><dialog></dialog><div id="toast" role="status"></div>
 <script>
@@ -186,7 +200,7 @@ const landscape=`<svg viewBox="0 0 430 160" preserveAspectRatio="xMaxYMax slice"
 <path fill="#256f60" d="M269 162Q389 136 439 100V170Z"/>
 <g fill="#276e5e">${[304,328,350,364,388,405,423].map((x,i)=>'<use href="#tree" transform="translate('+x+' '+(126-i*6-(i%3)*11)+') scale('+(0.65+i*.09+(i%3)*.22)+')"/>').join('')}</g>
 <path fill="none" stroke="#588476" stroke-width="1.5" d="M148 41q6-3 10 2 3-6 9-6M180 25q4-2 8 2 3-5 8-5"/><path fill="url(#fade)" d="M0 0H205V160H0Z"/></svg>`;
-const projects=['DataStage','공통코드'],colors=['#76a6e0','#a497db','#e4a351'],names=['홈','할 일','대화와 메모','업데이트',...projects,'','설정','통합 맥락','DataStage','내부 문서'],icons=['home','tasks','activity','team'];
+const projects=['DataStage','공통코드'],colors=['#76a6e0','#a497db','#e4a351'],names=['홈','할 일','자료','업데이트',...projects,'','설정','통합 맥락','DataStage','내부 문서'],icons=['home','tasks','activity','team'];
 const samples=[['페이지 분할 적재 테스트',0,'오늘',false,'OpenCode','500행씩 나눠 읽은 결과가 원본 건수와 일치하는지 확인하기'],['분류 기준 변경 사항 검토',1,'오늘',false,'Obsidian','회의록에서 합의한 분류 기준과 테스트 결과 대조'],['실패 행 재처리 검증',0,'12월 29일',false,'ChatGPT','실패한 행만 다시 처리하는지 확인'],['샘플 파일 정리',1,'오늘',true,'직접 입력','예제 데이터 교체']];
 const updates=[['pipeline-tools',0,'14:32','페이지 크기를 500행으로 변경하고 재시도 옵션을 추가했어요.','페이지 경계에서 누락이나 중복이 없는지 확인하세요.','loader.py','- page_size = 1000\n+ page_size = 500\n+ retries = 2'],['review-kit',1,'13:10','빈 값과 공백을 구분하는 검증 규칙이 추가됐어요.','기존 테스트의 공백 입력 사례를 다시 확인하세요.','rules.py','- if not value:\n+ if value is None:']];
 const logs=[['14:21','OpenCode',0,'페이지 크기를 1,000행에서 500행으로 변경','500행 단위로 조회하도록 변경해 줘.','paging.py 수정 · 테스트 대기'],['13:58','Obsidian',1,'누락과 공백의 판별 기준 합의','내일까지 공백 처리 기준을 확인하기.','2026-12-28.md · 할 일 1건 감지'],['11:42','ChatGPT',0,'재처리 스크립트 반입','실패한 행만 재처리하도록 수정해 줘.','retry.py · ZIP 작업 기록']];
@@ -211,13 +225,13 @@ function closeBox(){$('dialog').close()}
 function heading(title,i,n='전체 보기'){return '<h2>'+title+(i!=null?'<button class="right" onclick="go('+i+')">'+n+icon('next',14)+'</button>':'')+'</h2>'}
 function tabs(a,start=0){return '<div class="tabs">'+a.map((x,i)=>'<button class="'+(filter===i+start?'active':'')+'" onclick="filter='+(i+start)+';render()">'+x+'</button>').join('')+'</div>'}
 function list(a,fn,test=()=>true){return a.map((x,i)=>test(x,i)?fn(x,i):'').join('')||empty}
-function task(t,i){return `<div class="item task"><button aria-label="완료 상태 변경" class="check ${t[3]?'checked':''}" onclick="toggle(${i})">${t[3]?icon('check',14):''}</button><span class="grow"><button class="${t[3]?'done':''}" onclick="taskInfo(${i})">${esc(t[0])}</button></span><small class="projectlabel">${dot(t[1])} ${work[t[1]][0]}</small><small class="${t[2]=='오늘'&&!t[3]?'orange':''}">${t[3]?'완료':esc(t[2])}</small></div>`}
+function task(t,i){return `<div class="item task"><button aria-label="완료 상태 변경" class="check ${t[3]?'checked':''}" onclick="toggle(${i})">${t[3]?icon('check',14):''}</button><span class="grow"><button class="${t[3]?'done':''}" onclick="taskInfo(${i})">${esc(t[0])}</button></span><small class="${t[2]=='오늘'&&!t[3]?'orange':''}">${t[3]?'완료':esc(t[2])}</small></div>`}
 function toggle(i){tasks[i][3]=!tasks[i][3];render()}
-function taskInfo(i){let t=tasks[i];modal('작업 상세','<strong>'+esc(t[0])+'</strong><p>'+esc(t[5])+'</p><p>'+work[t[1]][0]+' · '+projects[t[1]]+' · '+esc(t[2])+' · '+esc(t[4])+'</p><button class="primary" onclick="toggle('+i+');closeBox()">'+(t[3]?'다시 열기':'완료 처리')+'</button>')}
+function taskInfo(i){let t=tasks[i];modal('작업 상세','<strong>'+esc(t[0])+'</strong><p>'+esc(t[5])+'</p><p>'+esc(t[2])+' · '+esc(t[4])+'</p><button class="primary" onclick="toggle('+i+');closeBox()">'+(t[3]?'다시 열기':'완료 처리')+'</button>')}
 function update(u,i){return `<button class="item update" onclick="detail(${i})"><span class="icon" style="background:${colors[u[1]]}20;color:${['#4378b0','#785ab2','#a36a17'][u[1]]}">${icon('git')}</span><span class="grow"><b>${u[0]}</b> <small> · ${projects[u[1]]}</small>${u[7]?'':'<i class="blue"></i>'}<div>${u[3]}</div></span><time>${u[2]}</time>${icon('next',15)}</button>`}
-function newTask(idx=-1){let u=updates[idx];modal('새 할 일',`<form onsubmit="saveTask(event,${idx})">할 일<input name="title" maxlength="140" required pattern=".*\\S.*" value="${u?u[4]:''}" placeholder="무엇을 해야 하나요?">프로젝트<select name="project">${projects.map((p,i)=>'<option value="'+i+'" '+(i===(u?u[1]:page-11)?'selected':'')+'>'+p+'</option>').join('')}</select>기한<input type="date" name="due" value="${window.reader?todayDate():'2026-12-28'}"><button class="primary">등록</button></form>`)}
+function newTask(idx=-1){let u=updates[idx];modal('새 할 일',`<form onsubmit="saveTask(event,${idx})">할 일<input name="title" maxlength="140" required pattern=".*\\S.*" value="${u?u[4]:''}" placeholder="무엇을 해야 하나요?"><input type="hidden" name="project" value="0">기한<input type="date" name="due" value="${window.reader?todayDate():'2026-12-28'}"><button class="primary">등록</button></form>`)}
 function saveTask(e,i){e.preventDefault();let f=new FormData(e.target),d=f.get('due');tasks.unshift([f.get('title').trim(),+f.get('project'),(!window.reader&&d==='2026-12-28')?'오늘':d||'미정',false,i<0?'직접 입력':'팀 업데이트',i<0?'직접 등록한 할 일':updates[i][0]+' · '+updates[i][3]]);closeBox();go(1);toast('할 일을 등록했어요.')}
-function searchBox(){modal('예시 검색','<input id="query" placeholder="할 일, 프로젝트, 작업 기록 검색" oninput="findItems(this.value)"><div id="results"></div>');findItems('');$('#query').focus()}
+function searchBox(){modal('검색','<input id="query" placeholder="할 일, 작업 기록 검색" oninput="findItems(this.value)"><div id="results"></div>');findItems('');$('#query').focus()}
 function findItems(q){if(window.reader){
  const match=t=>t.join(' ').toLowerCase().includes(q.trim().toLowerCase());
  $('#results').innerHTML=heading('업무')+mix.search(match)+heading('할 일')+list(tasks,task,t=>!isSample(t)&&match(t));return
@@ -349,7 +363,7 @@ const repos=(()=>{
     const r=data[i]||{};
     modal('저장소 연결',`<form onsubmit="event.preventDefault();repos.save(this,${i})">
     구분<select name="who"><option>내 저장소</option><option ${r.who==='팀 저장소'?'selected':''}>팀 저장소</option></select>
-    업무 분야<select name="area">${[...new Set([...mix.areaNames(),r.area].filter(Boolean))].map(a=>'<option '+(a===r.area?'selected':'')+'>'+esc(a)+'</option>').join('')}</select>
+    팀 저장소 담당자 · 선택<input name="person" maxlength="50" value="${esc(r.person||'')}" placeholder="미입력 시 담당자 미지정">
     GitHub 저장소<input required name="repo" placeholder="owner/repository" value="${esc(r.repo||'')}">
     브랜치<input name="branch" required value="${esc(r.branch||'main')}">
     하위 폴더 (선택)<input name="folder" placeholder="src" value="${esc(r.folder||'')}">
@@ -358,9 +372,9 @@ const repos=(()=>{
   }
   function save(f,i){
     const r=Object.fromEntries(new FormData(f));
-    r.repo=parse(r.repo);
+    r.repo=parse(r.repo);r.person=r.person.trim();
     r.folder=r.folder.trim().replace(/^\/+|\/+$/g,'');
-    if(!r.repo||!r.area.trim()||['.','..'].includes(r.branch)||r.folder.split('/').includes('..')){
+    if(!r.repo||['.','..'].includes(r.branch)||r.folder.split('/').includes('..')){
       $('#repoErr').textContent='저장소 이름과 폴더 경로를 확인해.';return
     }
     const old=data[i];
@@ -381,6 +395,9 @@ const repos=(()=>{
       r.files.forEach((v,k)=>{if(!next.has(k))changes.push([k,'삭제'])});
     }
     if(!r.files||changes.length||snap.commit&&r.commit!==snap.commit){
+      if(r.files&&changes.length){
+        r.history=[{time:Date.now(),person:r.who==='팀 저장소'?r.person||'':'',count:changes.length,files:changes.slice(0,3),commit:snap.commit||''},...(r.history||[])].slice(0,100)
+      }
       r.answer='';r.changes=changes;r.first=!r.files;r.files=next;r.file=name;r.commit=snap.commit||'';
     }
     errors.delete(key(r));
@@ -398,7 +415,7 @@ const repos=(()=>{
       const snap=await reader.input('/snapshot',file);
       if(data[i]!==r)return;
       const first=!r.files,count=applySnapshot(r,snap,file.name);
-      render();toast((first?'첫 ZIP 등록':'변경 파일 '+count+'개')+' · 프로젝트에 반영')
+      render();toast((first?'첫 ZIP 등록':'변경 파일 '+count+'개')+' · 업데이트에 반영')
     }catch(e){toast(e.message)}finally{r.loading=false}
   }
   async function toggle(i){
@@ -450,7 +467,7 @@ const repos=(()=>{
       if(who&&r.who!==who)return '';
       const status=!r.files?'ZIP 대기':r.first?'첫 ZIP · 비교 기준':r.changes.length+'개 파일 변경';
       const summary=r.changes?.slice(0,3).map(([n,t])=>n+' '+t).join(' · ')||'';
-      return `<section class="panel" style="overflow-wrap:anywhere"><div class="flex"><b class="green">${esc(r.area)}</b>${badge(esc(r.who))}<small class="right">${status}</small></div>
+      return `<section class="panel" style="overflow-wrap:anywhere"><div class="flex"><b class="green">${esc(assignee(r))}</b>${badge(esc(r.who))}<small class="right">${status}</small></div>
       <h3>${esc(r.repo)} ${r.folder?' / '+esc(r.folder):''}</h3>
       ${manage&&window.reader&&!window.teamView?'<button class="outline" onclick="repos.toggle('+i+')">'+(approved.includes(key(r))?'GitHub 자동 조회 끄기':'공개 GitHub 자동 조회 켜기')+'</button>':''}
       ${errors.has(key(r))?'<p role="alert">'+'저장소 조회 실패 · '+esc(r.repo)+' · '+esc(errors.get(key(r)))+'</p>':''}
@@ -529,6 +546,72 @@ function nowSummary(rows,name){
   return {plan,area,reason,current,warnings,last};
 }
 
+let hostName='',manualWork=[];
+const hostLabel=()=>hostName||'허브 운영자';
+function assignee(r){return r.who==='내 저장소'?hostLabel():(r.person?.trim()||'담당자 미지정')}
+function boardDate(ms){
+  if(!ms)return '';
+  return new Date(ms).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})
+}
+function activityRows(){
+  const rows=mix.progressRows();
+  for(const [i,t] of tasks.entries())if(t[3]&&!isSample(t))rows.push({who:hostLabel(),title:t[0],detail:'완료 표시',source:'할 일',click:'taskInfo('+i+')'});
+  for(const r of repos.data){
+    const history=r.history?.length?r.history:r.changes?.length?[{files:r.changes,count:r.changes.length,commit:r.commit}]:[];
+    for(const h of history){
+      const detail=h.files.slice(0,3).map(([p,change])=>change+' '+p).join(' · ');
+      rows.push({who:h.person||assignee(r),title:(r.folder?r.folder+' · ':'')+r.repo+' · '+h.count+'개 파일 변경',detail,source:'GitHub 변경 확인',time:h.time,link:repos.link({...r,commit:''},h.commit)})
+    }
+  }
+  manualWork.forEach((r,i)=>rows.push({...r,index:i,source:'직접 작성'}));
+  return rows.sort((a,b)=>(b.time||0)-(a.time||0))
+}
+function workLine(r,feed=false){
+  const label=feed?r.who+' · '+(r.active?'진행 중':'기록')+' · ':'';
+  const title='<strong>'+esc(r.title)+'</strong>';
+  const action=r.index!=null?'<button class="link" onclick="workForm('+r.index+')">수정</button>'+(r.active?'<button class="link" onclick="finishWork('+r.index+')">완료</button>':''):'';
+  return '<div class="workline"><div class="flex">'+(r.click?'<button class="grow" style="text-align:left" onclick="'+r.click+'">'+title+'</button>':'<div class="grow">'+title+'</div>')+action+(r.link||'')+'</div>'+
+    (r.context&&r.context!==r.title&&r.context!==r.detail?'<div class="sub">'+esc(r.context)+'</div>':'')+(r.detail?'<p>'+esc(r.detail)+'</p>':'')+'<small>'+esc(label+r.source)+(r.time?' · '+boardDate(r.time):'')+'</small></div>'
+}
+function people(rows){
+  return [...new Set([hostLabel(),...repos.data.map(assignee),...rows.map(r=>r.who)])]
+}
+function peopleBoard(){
+  const rows=activityRows();
+  return people(rows).map(who=>{
+    const mine=rows.filter(r=>r.who===who);
+    const column=active=>{
+      const part=mine.filter(r=>!!r.active===active);
+      return '<section><h3>'+(active?'하고 있는 일':'지금까지 한 일')+' <small>'+part.length+'</small></h3>'+
+       (part.slice(0,3).map(x=>workLine(x)).join('')||'<p class="sub">'+(active?'진행 중으로 확인된 일이 없어.':'아직 기록이 없어.')+'</p>')+
+       (part.length>3?fold('이전 기록 '+(part.length-3)+'건',part.slice(3).map(x=>workLine(x)).join('')):'')+'</section>'
+    };
+    return '<section class="person"><h2>'+esc(who)+(who===hostLabel()&&!window.teamView?' <small>나</small>':'')+'</h2><div class="workcols">'+column(false)+column(true)+'</div></section>'
+  }).join('')
+}
+function workForm(index=-1){
+  const row=manualWork[index]||{};
+  const names=people(activityRows()).filter(x=>x!=='담당자 미지정');
+  modal(index<0?'진행 상황 추가':'진행 상황 수정',
+    '<form class="hub-import" onsubmit="event.preventDefault();saveWork(this,'+index+')"><label>담당자<input name="person" list="personList" maxlength="50" required value="'+esc(row.who||(window.teamView?'':hostLabel()))+'"></label><datalist id="personList">'+names.map(n=>'<option value="'+esc(n)+'"></option>').join('')+'</datalist>'+
+    '<label>상태<select name="phase"><option>하고 있는 일</option><option '+(row.active===false?'selected':'')+'>지금까지 한 일</option></select></label>'+
+    '<label>작업 위치와 내용<input placeholder="시스템 · 처리 단계 또는 작업 이름" name="topic" required maxlength="150" value="'+esc(row.title||'')+'"></label><label>진행 상황 · 선택<input name="detail" maxlength="350" value="'+esc(row.detail||'')+'"></label><button class="primary">반영</button> <small>업무 저장을 누르면 팀에 공유돼.</small></form>')
+}
+function saveWork(form,index){
+  const f=form.elements,who=f.person.value.trim(),title=f.topic.value.trim();
+  if(!who||!title)return;
+  const row={who,title,detail:f.detail.value.trim(),active:!f.phase.selectedIndex,time:Date.now()};
+  if(index<0)manualWork.push(row);else manualWork[index]=row;
+  closeBox();render()
+}
+function finishWork(index){
+  const row=manualWork[index];if(!row?.active)return;
+  row.active=false;row.time=Date.now();render()
+}
+function ownerSettings(){
+  return '<label>허브 운영자 이름<input id="hostName" placeholder="내 이름" maxlength="50" value="'+esc(hostName)+'"></label><button class="outline" onclick="hostName=document.querySelector(\'#hostName\').value.trim();render()">적용</button> <small>저장소의 담당자는 저장소 수정에서 입력해. 적용 후 업무 저장을 눌러.</small>'
+}
+
 const mix=(()=>{
   const groups=[{name:'미분류',items:[]}];
   let group=0, notes=[], skipped=[], connected=false, loading=false;
@@ -540,9 +623,11 @@ const mix=(()=>{
   const areaFor=g=>areas.find(a=>g.name.startsWith(a+' / '));
   const source=r=>[r.area,r.title,r.text,...(r.rows||[]).flatMap(m=>(m.edits||[]).map(e=>e.path))].join(' ');
   function target(area,topic){
-    if(!areas.includes(area)||!topic||typeof topic!=='string'||!topic.trim()||topic.length>90)return 0;
-    const name=area+' / '+topic.trim();
+    if(!topic||typeof topic!=='string'||!topic.trim()||topic.length>90)return 0;
+    const name=topic.trim();
     let j=groups.findIndex(g=>g.name===name);
+    const legacy=groups.filter((g,i)=>i&&g.name.endsWith(' / '+name));
+    if(j<0&&legacy.length===1)return groups.indexOf(legacy[0]);
     if(j<0)j=groups.push({name,items:[]})-1;
     return j
   }
@@ -577,17 +662,8 @@ const mix=(()=>{
     const linked=groups.flatMap((g,j)=>g.items.filter(r=>r.type==='OpenCode'&&r.id===entry.id).map(r=>({r,g,j})));
     for(const {r,g,j} of linked){
       if(r.updated!==entry.updated||r.title!==entry.name)continue;
-      let dest=j;
-      if(r.automatic&&linked.length===1){
-        dest=answer.confident&&areas.includes(answer.area)?target(answer.area,answer.topic):0;
-      }
-      if(dest===j&&JSON.stringify(r.insight)===JSON.stringify(answer))continue;
-      delete g.analysis;
-      r.insight=answer;
-      if(dest!==j){
-        g.items.splice(g.items.indexOf(r),1);
-        route(r,dest)
-      }
+      if(JSON.stringify(r.insight)===JSON.stringify(answer))continue;
+      delete g.analysis;r.insight=answer
     }
   }
   function allowedGPT(r){
@@ -602,7 +678,7 @@ const mix=(()=>{
         if(!r.insight)return null;
         sources.push(JSON.stringify({source:r.type,title:r.title,updated:r.updated,analysis:r.insight}));
       }else if(window.reader?.includeLocal?.()&&(r.type==='Obsidian'||(r.type==='로컬'&&!r.id.startsWith('flow:')))){
-        sources.push(JSON.stringify({source:r.type,title:r.title,text:r.type==='Obsidian'?r.part.text:r.text}));
+        sources.push(JSON.stringify({source:r.type,title:r.title,date:r.date,text:r.type==='Obsidian'?r.part.text:r.text}));
       }else if(r.type==='Git'||r.type==='ChatGPT'){
         sources.push(JSON.stringify({source:r.type,title:r.title,commit:r.commit,text:r.text}));
       }
@@ -617,12 +693,22 @@ const mix=(()=>{
   function applyWork(entry,answer){
     const g=groups.find(g=>g.name===entry.name);
     if(!g||JSON.stringify(workInput(g))!==JSON.stringify(entry.content))return;
+    delete g.progress;
+    try{
+      const obj=JSON.parse(answer.trim().replace(/^\x60{3}(?:json)?\s*/i,'').replace(/\x60{3}$/,''));
+      const keys={part:'작업 위치',goal:'목표',problem:'문제',completed:'지금까지 한 일',in_progress:'하고 있는 일',pending:'남은 일',evidence:'근거'};
+      if(obj&&Object.keys(keys).some(k=>plain(obj[k]))){
+        g.progress=Object.fromEntries(Object.keys(keys).map(k=>[k,plain(obj[k])]));
+        g.analysis=Object.entries(keys).filter(([k])=>g.progress[k]).map(([k,label])=>label+' · '+g.progress[k]).join('\n');
+        return
+      }
+    }catch{}
     g.analysis=answer;
   }
   function insightView(r){
     const x=r.insight;
     if(!x)return '';
-    const labels={goal:'목표',problem:'문제',actions:'처리 과정',decisions:'결정',result:'현재 결과',pending:'남은 일'};
+    const labels={part:'작업 위치',completed:'지금까지 한 일',in_progress:'하고 있는 일',goal:'목표',problem:'문제',actions:'처리 과정',decisions:'결정',result:'현재 결과',pending:'남은 일'};
     return '<details class="soft"><summary>'+esc(r.title)+' · 대화 분석</summary>'+
       Object.entries(labels).filter(([k])=>x[k]).map(([k,label])=>'<p><b>'+label+'</b><br>'+esc(x[k])+'</p>').join('')+'</details>'
   }
@@ -696,7 +782,7 @@ const mix=(()=>{
   }
   let revision=null,baseline=null;
   function stateData(){
-    return {group,areas,tasks,groups:groups.map(g=>({...g,items:g.items.map(r=>({...r,text:r.type==='OpenCode'&&r.rows?.length?'':r.text,refIndex:repos.data.indexOf(r.repoRef),repoRef:undefined}))})),
+    return {group,areas,tasks,hostName,manualWork,groups:groups.map(g=>({...g,items:g.items.map(r=>({...r,text:r.type==='OpenCode'&&r.rows?.length?'':r.text,refIndex:repos.data.indexOf(r.repoRef),repoRef:undefined}))})),
         repos:repos.data.map(r=>({...r,files:r.files?[...r.files]:null,answer:undefined}))};
   }
   function fingerprint(data){return JSON.stringify({...data,group:0})}
@@ -707,6 +793,8 @@ const mix=(()=>{
       const res=await reader.input('/state','');
       if(res.data){
         const saved=res.data;
+        hostName=plain(saved.hostName);
+        manualWork=Array.isArray(saved.manualWork)?saved.manualWork.filter(r=>r&&plain(r.who)&&plain(r.title)&&typeof r.active==='boolean'):[];
         if(Array.isArray(saved.tasks)&&saved.tasks.every(t=>Array.isArray(t)&&[0,1].includes(t[1])&&t.length===6))tasks.splice(0,tasks.length,...saved.tasks);
         if(groups.length!==1||items().length||repos.data.length)return toast('입력한 내용이 있어 복원을 멈췄어. 새로고침 후 다시 열어.');
         const records=saved.repos.map(r=>({...r,files:r.files?new Map(r.files):null,loading:false}));
@@ -718,6 +806,14 @@ const mix=(()=>{
         repos.data.push(...records);
         groups.splice(0,groups.length,...saved.groups);group=saved.group||0;
         if(groups[0].name!=='미분류'){groups.unshift({name:'미분류',items:[]});group++}
+        if(!window.teamView){
+          const pending=groups[0].items.filter(r=>r.automatic&&['OpenCode','ChatGPT'].includes(r.type)&&r.title?.trim()&&r.title.trim()!=='미분류'&&!excluded(r));
+          if(pending.length){
+            groups[0].items=groups[0].items.filter(r=>!pending.includes(r));
+            delete groups[0].analysis;
+            for(const r of pending)syncEntry(r)
+          }
+        }
         for(const a of saved.areas||[])if(typeof a==='string'&&a&&!areas.includes(a))areas.push(a);
         if([0,1,3,7,8].includes(page)||page>=11)render()
       }
@@ -750,9 +846,9 @@ const mix=(()=>{
   function put(entry){
     if(groups[0].excluded)groups[0].excluded=groups[0].excluded.filter(x=>x!==stampId(entry));
     if(group===0){
-      const a=String(entry.id).startsWith('flow:')&&entry.type==='로컬'?{area:'DataStage',topic:'Flow 분석'}:classify(source(entry));
+      const label=entry.type==='Obsidian'?entry.part.title:entry.title;
       const known=groups.findIndex((g,i)=>i&&g.items.some(r=>r.type===entry.type&&r.id===entry.id&&(entry.type!=='Obsidian'||r.title===entry.title)));
-      const index=known>0?known:target(a.area,a.topic);
+      const index=known>0?known:matchWork(entry)||target('',plain(label).slice(0,90));
       route(entry,index);
       if(index){
         groups[0].items=groups[0].items.filter(r=>r.type!==entry.type||r.id!==entry.id);
@@ -782,9 +878,9 @@ const mix=(()=>{
       return {path,sha256:v.sha256||hashes[path],base_sha256:v.base_sha256,
         modified_at:v.modified_at||x.code_modified_at,check:x.zip_checks?.[path],summary:plain(v.summary)||goal};
     });
-    if(!goal&&!versions.length&&!done.length&&!todo.length&&!decisions.length)return nested;
+    if(!goal&&!versions.length&&!done.length&&!todo.length&&!decisions.length&&!values(x.in_progress).length)return nested;
     return [{type:'ChatGPT',id:plain(x.chatgpt_project)&&plain(x.task_id)?JSON.stringify([plain(x.chatgpt_project),plain(x.repository),plain(x.task_id),plain(x.source_commit)]):(plain(x.task_id)||title)+'|'+(plain(x.source_commit)||file)+'|'+JSON.stringify(versions)+'|'+goal,
-      title,repo:repos.parse(plain(x.repository)),commit:repos.sha(x.source_commit),versions,goal,done,todo,decisions,discussion,rejected,validation,risks:values(x.risks),text:JSON.stringify(x,null,2)},...nested];
+      title,codeTime:x.code_modified_at||x.updated_at,repo:repos.parse(plain(x.repository)),commit:repos.sha(x.source_commit),versions,goal,done,todo,decisions,discussion,rejected,validation,risks:values(x.risks),text:JSON.stringify(x,null,2)},...nested];
   }
   async function addFile(f){
     if(!f)return;
@@ -824,6 +920,15 @@ const mix=(()=>{
   }
   const stampId=r=>r.type+'|'+r.id;
   const excluded=r=>groups[0].excluded?.includes(stampId(r));
+  function matchWork(r){
+    if(!['OpenCode','ChatGPT'].includes(r.type))return 0;
+    const repo=x=>(x.repo||x.repoRef?.repo||'').toLowerCase();
+    const paths=x=>[...(x.versions||[]),...(x.rows||[]).flatMap(m=>m.edits||[])].map(v=>v.path).filter(Boolean);
+    if(!repo(r))return 0;
+    const keys=new Set(paths(r));
+    const matches=groups.map((g,i)=>i&&g.items.some(x=>x.type!==r.type&&['OpenCode','ChatGPT'].includes(x.type)&&repo(x)===repo(r)&&paths(x).some(p=>keys.has(p)))?i:0).filter(Boolean);
+    return matches.length===1?matches[0]:0
+  }
   function syncEntry(r,area='',topic=''){
     if(excluded(r))return;
     let found=false;
@@ -831,25 +936,13 @@ const mix=(()=>{
       const old=g.items.find(x=>x.type===r.type&&x.id===r.id);
       if(!old)return;
       found=true;
-      if(old.automatic&&!old.insight&&r.type==='OpenCode'&&j===0&&area){
-        g.items.splice(g.items.indexOf(old),1);delete g.analysis;
-        route({...old,...r},target(area,topic||'일반'));return
-      }
-      if(old.automatic&&j!==0&&r.type==='Git'&&area&&topic&&
-         (areaFor(g)!==area||g.name===area+' / 일반'&&topic!=='일반')){
-        g.items.splice(g.items.indexOf(old),1);delete g.analysis;
-        route({...old,...r},target(area,topic));return
-      }
       if(old.text===r.text&&old.title===r.title&&old.updated===r.updated&&old.area===r.area&&
          (r.type!=='OpenCode'||JSON.stringify(old.rows)===JSON.stringify(r.rows)))return;
       route({...old,...r},j)
     });
     if(found)return;
-    const clue=classify(source(r));
-    const a=area||clue.area;
-    const t=topic||(a===clue.area&&clue.topic)||'일반';
-    const matches=groups.map((g,i)=>areaFor(g)===a&&t!=='일반'&&g.name.split(' / ').slice(1).join(' / ').includes(t)?i:0).filter(Boolean);
-    const j=matches.length===1?matches[0]:target(a,t);
+    const label=topic||r.title.slice(0,90);
+    const j=matchWork(r)||(r.type==='OpenCode'&&groups.some(g=>g.name===label&&g.items.some(x=>x.type==='OpenCode'&&x.id!==r.id))?target('',label.slice(0,74)+' · '+r.id.slice(-10)):target('',label));
     route({...r,automatic:true},j);
   }
   function gitEntry(r){
@@ -861,15 +954,11 @@ const mix=(()=>{
   }
   function syncRepo(r,reviews){
     const entry=gitEntry(r);
-    const clue=classify([r.area,r.folder,r.repo,...(r.changes||[]).map(x=>x[0])].join(' '));
-    const detail=classify(entry.text);
-    const topic=clue.area===r.area&&clue.topic||detail.area===r.area&&detail.topic||'일반';
-    syncEntry(entry,r.area,topic);
+    syncEntry(entry,'',entry.title.slice(0,90));
     if(r.who==='내 저장소'&&!r.folder&&reviews?.length){
       for(const gpt of parseGPT(reviews,r.repo)){
         if(gpt.repo&&gpt.repo.toLowerCase()!==r.repo.toLowerCase())continue;
-        const clue=classify([gpt.title,gpt.goal,...gpt.done].join(' '));
-        syncEntry({...gpt,repoRef:r},clue.area||r.area,clue.topic||(!clue.area||clue.area===r.area?topic:'일반'));
+        syncEntry({...gpt,repoRef:r},'',gpt.title.slice(0,90));
       }
     }
   }
@@ -885,14 +974,11 @@ const mix=(()=>{
   function syncSession(s,rows){
     if(!rows.length)return;
     const entry=sessionEntry(s,rows);entry.insight=undefined;
-    const clue=classify([s.directory,s.title,rows.find(m=>m.role==='user')?.text].join(' '));
     const ref=matchRepo(s.id);
     if(ref&&!groups.some(g=>g.items.some(r=>r.type==='OpenCode'&&r.id===s.id&&r.repoRef))){
       entry.repoRef=ref;entry.autoRef=true;
     }
-    const full=clue.area&&clue.topic?clue:classify(source(entry));
-    const area=clue.area||full.area||ref?.area;
-    syncEntry(entry,area,clue.topic||(full.area===area?full.topic:''))
+    syncEntry(entry,'',s.title.slice(0,90))
   }
   function attachSession(s,rows){
     if(!s||!rows.length)return;
@@ -907,7 +993,7 @@ const mix=(()=>{
     const n=notes[i];
     group=0;
     n.sections.forEach(part=>put({type:'Obsidian',id:n.path+'#'+part.line,title:n.path+' · '+part.title,text:part.text,part,date:n.date}));
-    go(8);toast(n.sections.length+'개 구역 처리 · 미분류와 프로젝트에서 확인해.')
+    go(8);toast(n.sections.length+'개 구역 처리 · 자료에서 확인해.')
   }
   function attachNote(i,j){
     const n=notes[i],part=n.sections[j];
@@ -917,7 +1003,7 @@ const mix=(()=>{
   function noteList(){
     const dest=$('#noteList');if(!dest)return;
     const term=$('#noteQuery').value.toLowerCase();
-    dest.innerHTML=list(notes,(n,i)=>`<details class="panel"><summary style="cursor:pointer;overflow-wrap:anywhere"><b>${esc(n.path)}</b> · ${n.date?'일일 메모':'날짜 미정'} · ${n.sections.length}개 구역</summary><button class="outline" onclick="mix.daily(${i})">메모 전체를 업무별로 분류</button>
+    dest.innerHTML=list(notes,(n,i)=>`<details class="panel"><summary style="cursor:pointer;overflow-wrap:anywhere"><b>${esc(n.path)}</b> · ${n.date?'일일 메모':'날짜 미정'} · ${n.sections.length}개 구역</summary><button class="outline" onclick="mix.daily(${i})">메모 전체 연결</button>
     ${n.sections.map((p,j)=>`<div class="item"><div class="grow"><strong>${esc(p.title)}</strong><pre class="prose">${esc(p.text)}</pre>
     ${p.tasks.map(t=>'<div class="sub">할 일 후보 · '+esc(t.text)+' · 기한 '+esc(t.due||'미정')+'</div>').join('')}
     </div></div>`).join('')}
@@ -925,7 +1011,7 @@ const mix=(()=>{
     n=>n.path.toLowerCase().includes(term)||n.sections.some(p=>(p.title+p.text).toLowerCase().includes(term)));
   }
   function notesView(){
-    return '<p class="lead">분류한 메모는 업무 저장 시 팀에 전체 내용이 공유돼.</p>'+
+    return '<p class="lead">연결한 메모는 업무 저장 시 팀에 전체 내용이 공유돼.</p>'+
       '<div class="flex"><h2>메모 '+notes.length+'개</h2><button class="outline right" onclick="go(7)">보관함 설정</button></div>'+
       (skipped.length?'<p>읽지 못한 항목 · '+esc(skipped.join(', '))+'</p>':'')+
       '<input placeholder="메모 제목 또는 내용 검색" id="noteQuery" oninput="mix.noteList()"><div id="noteList"></div>';
@@ -978,6 +1064,51 @@ const mix=(()=>{
     const r=items()[i];
     if(!repos.data.length){repos.form();return}
     modal('기록과 저장소 연결','<form onsubmit="event.preventDefault();mix.assign('+i+',this.elements.repo.selectedIndex,this.elements.sha.value)"><select name="repo">'+repos.data.map(x=>'<option>'+esc(x.repo+' / '+(x.folder||x.branch))+'</option>').join('')+'</select>이 기록의 커밋 번호 (선택)<input name="sha" pattern="[0-9a-fA-F]{40}" value="'+esc(r.commit||r.linkedCommit||'')+'"><button class="primary">연결</button></form>')
+  }
+  function progressRows(){
+    const rows=[],seen=new Set();
+    groups.forEach((g,j)=>{
+      const sourceRows=g.items.filter(r=>allowedGPT(r)&&['ChatGPT','OpenCode','Obsidian','로컬'].includes(r.type));
+      const summary=g.analysis&&g.progress;
+      if(summary&&sourceRows.length&&g.items.every(allowedGPT)&&!g.items.some(r=>r.type==='Git'&&r.repoRef?.who==='팀 저장소')){
+        const time=sourceRows.reduce((last,r)=>Math.max(last,epoch(r.updated)||epoch(r.codeTime)||epoch(r.date+'T00:00:00+09:00')),0);
+        const title=summary.part||summary.goal||g.name;
+        const source=[...new Set(sourceRows.map(r=>r.type))].join(' · ')+' 요약';
+        for(const [active,detail] of [[false,summary.completed],[true,summary.in_progress]]){
+          if(!detail||['없음','확인 필요','해당 없음','미확인'].includes(detail.trim()))continue;
+          rows.push({who:hostLabel(),title,active,time,detail:cut(detail,240),context:cut(summary.problem||summary.goal||'',120),source,click:'mix.open('+j+')'})
+        }
+        return
+      }
+      g.items.forEach((r,i)=>{
+      if(!allowedGPT(r)||!['OpenCode','ChatGPT','Obsidian'].includes(r.type))return;
+      const key=r.type+'|'+r.id;
+      if(seen.has(key))return;
+      seen.add(key);
+      let done='',current='',time=epoch(r.updated),title=r.title;
+      if(r.type==='OpenCode'){
+        const a=r.insight||{};
+        done=a.completed||'';current=a.in_progress||'';
+        if(a.part||a.goal&&a.goal!=='확인 필요')title=cut(a.part||a.goal,100)
+      }else if(r.type==='ChatGPT'){
+        let data;try{data=JSON.parse(r.text)}catch{return}
+        done=values(data.completed).join(' · ')||values(data.decisions).map(t=>'결정 · '+t).join(' · ');
+        current=values(data.in_progress).join(' · ');
+        time=epoch(data.code_modified_at||data.updated_at);title=plain(data.part)||title
+      }else{
+        const lines=(r.part?.text||'').split('\n');
+        const from=re=>lines.map(s=>s.match(re)?.[1]?.trim()).filter(Boolean).join(' · ');
+        done=from(/^\s*(?:[-*]\s*\[[xX]\]\s*|(?:완료|한 일)\s*[:：]\s*)(.+)$/);
+        current=from(/^\s*(?:진행 중|진행중|하고 있는 일)\s*[:：]\s*(.+)$/);
+        time=epoch(r.date+'T00:00:00+09:00')
+      }
+      for(const [active,detail] of [[false,done],[true,current]]){
+        if(typeof detail!=='string'||!detail.trim()||['없음','확인 필요','해당 없음','미확인'].includes(detail.trim()))continue;
+        rows.push({who:hostLabel(),title,detail:cut(detail,240),active,time,source:r.type+' 기록',click:'mix.open('+j+');mix.original('+i+')'})
+      }
+      })
+    });
+    return rows
   }
   function dashboard(){
     return areas.map((a,i)=>{
@@ -1045,7 +1176,7 @@ const mix=(()=>{
     const goal=g.find(r=>!old(r)&&r.goal)?.goal||o.filter(r=>!old(r)).flatMap(r=>r.rows).find(m=>m.role==='user')?.text||n[0]?.title||groups[group].name;
     const status=[...types].join(' · ');
     const lastPending=pending.length?'<p><b>먼저 확인할 내용</b> · '+esc(cut(pending[0].text,110))+'</p>':'';
-    const details=`<section class="summary"><strong class="green">${esc(a.area)} · ${esc(status)}</strong><h2 style="overflow-wrap:anywhere">${esc(cut(goal,110))}</h2>
+    const details=`<section class="summary"><strong class="green">${esc(status)}</strong><h2 style="overflow-wrap:anywhere">${esc(cut(goal,110))}</h2>
       <small>출처 ${types.size}종 · 기록 ${rows.length}건 · 결정 후보 ${decisions.length}건 · 확인 후보 ${pending.length}건</small>${lastPending}</section>
       ${pending.length?heading('남은 일과 주의점')+show(pending.slice(0,3))+(pending.length>3?fold('나머지 '+(pending.length-3)+'건',show(pending.slice(3))):''):''}
       ${decisions.length?fold('결정 관련 문장 · '+decisions.length,show(decisions)):''}
@@ -1064,7 +1195,6 @@ const mix=(()=>{
     <div class="save-bar">${window.reader?'<button class="primary" onclick="mix.saveLocal()">업무 저장</button> <small>미분류 대화와 연결한 메모까지 팀에 공유돼.</small>':'미리보기에서는 새로고침하면 연결이 초기화돼.'}</div>
     ${group&&groups[group].analysis?'<section class="panel"><h2>업무 요약</h2><pre class="prose">'+esc(groups[group].analysis)+'</pre></section>':''}
 
-    ${group===0&&items().length&&!window.teamView?`<div class="soft">업무를 찾지 못한 기록이야. 한 번에 다시 분류할 수 있어.${items().length?`<p><button class="outline" onclick="mix.organize()">키워드로 분류</button> <button class="outline" onclick="localDesk.review('classify')">AI로 분류 · 최대 12건</button></p>`:''}</div>`:''}
     ${items().length?synthesis():`<div class="soft">${group?'아직 연결된 기록이 없어. 사이드바에서 자료 추가를 눌러.':'미분류 기록이 없어. 위 목록에서 업무를 선택해.'}</div>`}`
   }
   function preview(){
@@ -1072,7 +1202,7 @@ const mix=(()=>{
     return JSON.stringify({task:groups[group].name,area:a.area,memo:groups[group].memo,versions:a.current,unresolved:a.warnings,
       sources:items().map(r=>({name:r.title,source:r.type,excerpt:r.text.length>5500?r.text.slice(0,2100)+' … 중간 생략 … '+r.text.slice(-3300):r.text}))},null,2);
   }
-  return {view,dashboard,diff,edit,checkUpdates,unsaved,autoSessions,applySession,autoWork,applyWork,existingNames:()=>groups.slice(1).map(g=>g.name),
+  return {view,progressRows,dashboard,diff,edit,checkUpdates,unsaved,autoSessions,applySession,autoWork,applyWork,existingNames:()=>groups.slice(1).map(g=>g.name),
     reload(){if(confirm('저장하지 않은 변경을 버리고 최신 업무를 다시 열까?'))location.reload()},
     search(match){return list(groups,(g,i)=>'<button class="item" onclick="closeBox();mix.open('+i+')">'+esc(g.name)+'</button>',g=>match([g.name,g.memo])||g.items.some(r=>match([r.title,r.type])))},
     groupOptions(){return groups.map((g,i)=>'<option '+(group===i?'selected':'')+'>'+esc(g.name)+'</option>').join('')},
@@ -1087,11 +1217,11 @@ const mix=(()=>{
     sharedActivity(k){return groups.map((g,j)=>g.items.map((r,i)=>r.type===['','OpenCode','ChatGPT','Obsidian'][k]?'<button class="item" onclick="mix.open('+j+');mix.original('+i+')">'+esc(g.name+' · '+r.title)+'</button>':'').join('')).join('')||empty},
     enable(v){groups[group].handoff=v;render()},
     memo(){groups[group].memo=$('#sharedMemo').value;delete groups[group].analysis;closeBox();render();if(window.reader)saveLocal()},
-    analysis(v){if(group)groups[group].analysis=v},
+    analysis(v){if(group){delete groups[group].progress;groups[group].analysis=v}},
     compare(){modal('코드 차이 검토','GPT 파일<input type="file" id="leftCode">OpenCode 파일<input type="file" id="rightCode"><button class="primary" onclick="mix.diff()">전송 내용 검토</button>')},
     areaNames:()=>areas,project,navigation,manager,addArea,modelInput,applyModel,move,organize,
     open(j){localDesk.reset();group=j;go(8)},
-    docs(){const j=areas.indexOf(areaFor(groups[group]));go(j<0?11:11+j);filter=1;render()},
+    docs(){go(2);filter=4;render()},
     destination(i){
       modal('분류 변경','<form onsubmit="event.preventDefault();closeBox();mix.move('+i+',this.elements.dest.selectedIndex)"><select name="dest">'+groups.map((g,j)=>'<option '+(group===j?'selected':'')+'>'+esc(g.name)+' ('+g.items.length+')</option>').join('')+'</select><button class="primary">이동</button></form>')
     },restore,saveLocal,attach(entry){put(entry);go(8)},
@@ -1107,7 +1237,7 @@ const mix=(()=>{
     assign(i,j,sha){const r=items()[i];r.autoRef=false;r.repoRef=repos.data[j];r.linkedCommit=repos.sha(sha);r.commit='';closeBox();render()}, daily,scan,updateDocs,notesView,noteList,addFile,attachSession,attachNote,
     connected:()=>connected, groupName:()=>groups[group].name,
     pick(k){if(!window.reader)return toast('ZIP을 푼 뒤 run.bat으로 실행해.');if(k===3&&!connected&&!window.teamView)return go(7);go(2);filter=k;render()},
-    newGroup(index=0){modal('새 세부 업무','<form onsubmit="event.preventDefault();mix.create(this.elements.topic.value,this.elements.area.value)"><select name="area">'+areas.map((a,i)=>'<option '+(i===index?'selected':'')+'>'+esc(a)+'</option>').join('')+'</select><input name="topic" required maxlength="90" placeholder="세부 업무 이름"><button class="primary">만들기</button></form>')},
+    newGroup(){modal('새 업무','<form onsubmit="event.preventDefault();mix.create(this.elements.topic.value)"><input name="topic" required maxlength="90" placeholder="업무 이름"><button class="primary">만들기</button></form>')},
     create(name,area){const j=target(area,name);if(j){closeBox();this.open(j)}},
     choose(i){localDesk.reset();group=i;render()},
     remove(i){delete groups[group].analysis;localDesk.reset();const [removed]=items().splice(i,1);
@@ -1156,19 +1286,19 @@ const localDesk=(()=>{
       const changed=JSON.stringify(next)!==JSON.stringify(info);
       info=next;
       const updates=mix.updateDocs(info.files);
-      if(changed&&(page>=11||updates&&page===8)&&!$('dialog').open&&!document.activeElement?.matches?.('input,textarea,select'))render();
+      if(changed&&(page>=11||page===2&&filter>=4||updates&&page===8)&&!$('dialog').open&&!document.activeElement?.matches?.('input,textarea,select'))render();
       return updates
     }catch(e){if(!quiet)toast(e.message);return 0}
   }
   function pathInfo(){
-    if(window.teamView)return '<p>호스트가 연결한 자료는 프로젝트에서 볼 수 있어.</p>';
+    if(window.teamView)return '<p>호스트가 연결한 자료는 업무 기록에서 볼 수 있어.</p>';
     return info.root?'<div class="soft" style="overflow-wrap:anywhere"><b>로컬 전용</b> · '+esc(info.root)+'<div class="sub">GitHub와 동기화하지 않아. 파일을 넣은 뒤 전체 새로고침을 눌러.</div></div>':'<p class="soft">run.bat을 실행하면 사용자 폴더 아래 WorkspaceHub-Local이 생겨. 내부 문서는 Documents, Flow JSON은 DataStage에 보관해.</p>'
   }
   function files(flow,area){
     return list(info.files,(r,i)=>'<div class="item"><div class="grow"><b>'+esc(r.path)+'</b><div class="sub">'+esc(new Date(r.time).toLocaleString('ko-KR'))+' · '+Math.ceil(r.size/1024)+' KB</div></div>'+(flow?'<button class="outline" onclick="localDesk.read('+i+',0)">이전</button><button class="outline" onclick="localDesk.read('+i+',1)">검토 대상</button>':'<button class="outline" onclick="localDesk.attachDoc('+i+')">연결 · '+esc(mix.groupName())+'</button>')+'</div>',f=>f.flow===flow&&(!area||f.path.split("/").includes(area)||(!f.path.split("/").some(a=>mix.areaNames().includes(a))&&["미분류",area].includes(categoryOf(f.path)))))
   }
   function documents(area){
-    return pathInfo()+heading('로컬 파일')+'<p class="sub">문서 이름과 수정 시각만 확인해. 분야를 알 수 없는 파일은 양쪽에 표시해. Documents 아래에 분야별 폴더를 만들면 따로 볼 수 있어.</p>'+files(false,area)
+    return pathInfo()+heading('로컬 파일')+'<p class="sub">문서 이름과 수정 시각만 확인해.</p>'+files(false,area)
   }
   function diff(){
     if(!versions[0]||!versions[1])return [];
@@ -1196,7 +1326,7 @@ const localDesk=(()=>{
       `<button class="outline" onclick="addMaterial('flow')">Flow 선택</button>`+
       versions.map((x,i)=>x?'<div class="item"><span class="grow">'+(i?'검토 대상':'이전 버전')+' · '+esc(x.file)+'</span><button class="link" onclick="localDesk.clear('+i+')">제거</button></div>':'').join('')+result()+(window.teamView?'':fold('로컬 JSON 불러오기',pathInfo()+files(true)))
   }
-  function set(i,file,data){versions[i]={file,...flowShape(data)};delete answers.flow;filter=2;page=11;render()}
+  function set(i,file,data){versions[i]={file,...flowShape(data)};delete answers.flow;filter=5;page=2;render()}
   function answer(k){
     const a=answers[k];return a?'<h2>AI 검토 결과</h2><pre class="prose">'+esc(a)+'</pre>':''
   }
@@ -1230,7 +1360,7 @@ const localDesk=(()=>{
   }
   return {view,documents,pending:()=>busy||versions.some(Boolean)||!!answers.diff,
     attachDoc(i){const r=info.files[i];mix.attach({type:'로컬',id:r.path,title:r.path,text:docText(r)})},
-    attachFlow(){if(!mix.groupName().startsWith('DataStage / '))mix.choose(0);const name=versions[1].file;mix.attach({type:'로컬',area:'DataStage Flow JSON',id:'flow:'+name,title:name,text:name+' · DataStage 구조 및 비교 결과\n'+preview()+'\n'+(answers.flow||'')})},refresh,review,send,answer,reset:()=>{delete answers.context;delete answers.diff},
+    attachFlow(){const name=versions[1].file;mix.attach({type:'로컬',area:'DataStage Flow JSON',id:'flow:'+name,title:name,text:name+' · DataStage 구조 및 비교 결과\n'+preview()+'\n'+(answers.flow||'')})},refresh,review,send,answer,reset:()=>{delete answers.context;delete answers.diff},
     clear(i){versions[i]=null;delete answers.flow;render()},
     async read(j,i){try{const f=info.files[j];set(i,f.path,await reader.input('/flow',f.path))}catch(e){toast(e.message)}},
     async file(f,i){if(!f)return;try{if(f.size>32*1024*1024)throw Error('32MB 이하 JSON을 선택해.');set(i,f.name,JSON.parse(await f.text()))}catch(e){toast(e instanceof SyntaxError?'JSON 형식을 확인해.':e.message)}}
@@ -1248,7 +1378,7 @@ function addMaterial(kind='gpt'){
  modal('자료 추가',`<form class="hub-import" onsubmit="event.preventDefault();importMaterial(this)">
  <label>자료 종류<select name="kind" onchange="addMaterial(this.value)">${choices.map(([id,name])=>'<option value="'+id+'" '+(kind===id?'selected':'')+'>'+name+'</option>').join('')}</select></label>
  ${target}${kind==='git'&&!repoOptions?'':`<label>${kind==='gpt'?'작업 기록 JSON 또는 기록이 든 ZIP':kind==='git'?'저장소 ZIP':'Flow JSON'}<input required type="file" name="upload" accept="${format}"></label><button class="primary">가져오기</button>`}
- </form><p class="sub">OpenCode 대화와 Obsidian 메모는 연결 후 대화와 메모에서 확인해. 내부 문서는 프로젝트에서 열 수 있어.</p>`)
+ </form><p class="sub">OpenCode 대화와 Obsidian 메모는 연결 후 자료에서 확인해. 내부 문서는 자료에서 열 수 있어.</p>`)
 }
 function importMaterial(form){
  const f=form.elements,file=f.upload.files[0];if(!file)return;
@@ -1264,29 +1394,28 @@ function progressPanel(){return `${window.reader&&!window.teamView?'<div class="
 function render(){
 const count=window.reader?0:updates.filter(u=>!u[7]).length,today=t=>!t[3]&&!isSample(t)&&(t[2]==='오늘'||t[2]===todayDate()),n=tasks.filter(today).length;
 const nav=i=>`<button class="${page===i||i===0&&page===1?'active':''}" onclick="go(${i})">${i<4?icon(icons[i]):i===7?icon('settings'):i===8?icon('star'):i===9?icon('git'):i===10?icon('folder'):dot(i-4)}${names[i]}${i===3&&count?'<span class="count">'+count+'</span>':''}</button>`;
-$('aside').innerHTML=`<div class="brand"><svg width="26" height="26" viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="#147460"/><path d="M6 10l8-4 8 4-8 4zM6 14l8 4 8-4M6 18l8 4 8-4" fill="none" stroke="white" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.65"/></svg>Workspace Hub<button aria-label="메뉴 접기" title="메뉴 접기" onclick="toggleSide()"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.6" fill="none"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M8 3v14"/></svg></button></div><button onclick="searchBox()">${icon('search')}검색<kbd>Ctrl K</kbd></button><hr>${[0,2,3].map(nav).join('')}<small>프로젝트</small>${mix.navigation()}<footer><button onclick="addMaterial()">${icon('plus')}자료 추가</button><button onclick="refreshHub()">${icon('reload')}전체 새로고침</button>${nav(7)}<div class="navfoot"><i></i>예시 데이터 · 12월 28일</div></footer>`;
+$('aside').innerHTML=`<div class="brand"><svg width="26" height="26" viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="#147460"/><path d="M6 10l8-4 8 4-8 4zM6 14l8 4 8-4M6 18l8 4 8-4" fill="none" stroke="white" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.65"/></svg>Workspace Hub<button aria-label="메뉴 접기" title="메뉴 접기" onclick="toggleSide()"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.6" fill="none"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M8 3v14"/></svg></button></div><button onclick="searchBox()">${icon('search')}검색<kbd>Ctrl K</kbd></button><hr>${[0,3,2].map(nav).join('')}<footer><button onclick="addMaterial()">${icon('plus')}자료 추가</button><button onclick="refreshHub()">${icon('reload')}전체 새로고침</button>${nav(7)}<div class="navfoot"><i></i>예시 데이터 · 12월 28일</div></footer>`;
 let html='',title=s=>'<h1>'+names[page]+'</h1><p class="lead">'+s+'</p>';
-if(page===0&&window.reader){
- html=`<div class="flex"><h1 class="grow">업무 현황</h1><button class="outline" onclick="mix.saveLocal()">업무 저장</button></div><p class="lead">저장하면 미분류를 포함한 대화와 연결한 메모도 팀에 공유돼.</p>`+
- progressPanel()+heading('프로젝트')+mix.dashboard()+
- `<button class="homejump" onclick="go(3)"><strong class="grow">저장소 업데이트</strong>${repos.data.filter(r=>r.changes?.length).length}개 저장소 변경 ${icon('next')}</button>
- <button class="homejump" onclick="go(1)"><strong class="grow">할 일</strong>오늘 ${n}건 ${icon('next')}</button>`
+if(page===0){
+ html='<div class="flex"><h1 class="grow">팀 업무 현황</h1><button class="outline" onclick="workForm()">＋ 진행 상황</button>'+(window.reader?'<button class="primary" onclick="mix.saveLocal()">업무 저장</button>':'')+'</div>'+
+ '<p class="lead">'+(window.reader?'업무 저장 시 연결한 대화와 메모도 팀에 공유돼.':'미리보기 · 실제 자료는 run.bat으로 실행해.')+'</p>'+
+ progressPanel()+peopleBoard()+
+ `<button class="homejump" onclick="go(1)"><strong class="grow">할 일</strong>오늘 ${n}건 ${icon('next')}</button>`
 }
-else if(page===0)html=`<section class="hero">${landscape}<small>예시 · 2026년 12월 28일 월요일</small><h1>오늘의 업무</h1><p>남은 할 일 <b>${n}건</b>과 읽지 않은 팀 소식 <b>${count}건</b>이 있어요.</p></section><button class="homejump" onclick="go(1);filter=1;render()"><span>오늘 할 일 · ${n}건</span>${icon('next',16)}</button><button class="homejump" onclick="go(3);filter=1;render()"><span>읽지 않은 팀 업데이트 · ${count}건</span>${icon('next',16)}</button>${mix.statusCards()?heading('연결된 업무')+mix.statusCards():''}${repos.cards(null,true)}${overview()}${suggest?heading('<span class="green">'+icon('star',20)+'</span> 발견한 할 일')+`<div class="soft flex"><div class="grow"><strong>공통코드 · 공백 처리 기준 확인</strong> <small> · 내일</small><div class="sub">Obsidian · 2026-12-28.md　“내일까지 공백 처리 기준을 확인하기.”</div></div><button class="outline" onclick="accept(false)">무시</button><button class="primary" onclick="accept(true)">할 일에 추가</button></div>`:''}`;
 if(page===1)html='<div class="flex"><h1 class="grow">할 일</h1><button class="primary" onclick="newTask()">＋ 새 할 일</button>'+(window.reader?'<button class="outline" onclick="mix.saveLocal()">업무 저장</button>':'')+'</div><p class="lead">기한을 정하고 끝낸 일은 완료로 표시해.</p>'+tabs(['진행 중','오늘','예정','완료'])+list(tasks,task,t=>!isSample(t)&&[!t[3],today(t),!t[3]&&!today(t)&&t[2]!=='미정',t[3]][filter]);
 if(page===2&&window.reader&&!filter)filter=1;
 if(page===2&&!window.reader)html=title('업무 분야와 작업 배경, 진행 상황을 확인해.')+tabs(window.reader?['전체 예시','OpenCode','ChatGPT','Obsidian']:['전체','OpenCode','ChatGPT','Obsidian'])+categoryBar()+heading('12월 28일 · 예시')+list(logs,log,l=>(category<0||category===l[2])&&(!filter||l[1]===['','OpenCode','ChatGPT','Obsidian'][filter]));
-if(page===3&&window.reader){
- const who=filter?'내 저장소':'팀 저장소';
- html=title('저장소에서 바뀐 파일을 살펴보고 커밋을 열어 검토해.')+tabs(['팀 저장소','내 저장소'])+(repos.cards(who)||'<p class="soft">설정에서 '+who+'를 연결하면 변경 내역이 여기에 표시돼.</p>')
+if(page===3){
+ const who=filter?'내 저장소':'팀 저장소',rows=activityRows();
+ html=title('사람별 작업과 저장소에서 확인한 변경을 최근 순으로 보여줘.')+
+ (rows.length?heading('최근 변경')+rows.slice(0,5).map(x=>workLine(x,true)).join('')+(rows.length>5?fold('이전 변경 '+(rows.length-5)+'건',rows.slice(5).map(x=>workLine(x,true)).join('')):''):'')+
+ tabs(['팀 저장소','내 저장소'])+(repos.cards(who)||'<p class="soft">설정에서 '+who+'를 연결하면 변경 내역이 여기에 표시돼.</p>')
 }
-else if(page===3)html=title('팀 저장소의 변경 파일과 관련 커밋을 확인해.')+'<button class="outline" onclick="repos.form()">＋ 저장소 연결</button>'+repos.cards('팀 저장소')+heading('변경 검토 예시')+tabs(['전체','읽지 않음 '+count,'읽음'])+categoryBar()+list(updates,teamCard,u=>(category<0||category===u[1])&&(!filter||(filter===1?!u[7]:u[7])));
-
 if(page>=11)html=mix.project(page-11);
 if(page===8)html=mix.view();
 if(page===7)html=title('자료를 가져올 위치와 자동 분석, 팀 접속을 설정해.')+(window.reader?reader.panel():'<p>실제 연결은 run.bat으로 실행해. 일일 메모 이름은 2026-12-24.md 형식이야.</p>')+
  fold('연결한 저장소 · '+repos.data.length,repos.cards(null,true,true)+'<button class="outline" onclick="repos.form()">＋ 저장소 연결</button> <button class="primary" onclick="mix.saveLocal()">저장소와 업무 저장</button>')+
- fold('업무 카테고리',mix.manager());
+ fold('표시 이름',ownerSettings());
 const opened=page===7?Array.from(document.querySelectorAll?.('article details.fold[open]')||[],d=>d.firstElementChild.textContent.split(' · ')[0]):[];
 $('article').innerHTML=html;
 if(page===7&&opened.length)for(const d of document.querySelectorAll('article details.fold'))if(opened.includes(d.firstElementChild.textContent.split(' · ')[0]))d.open=true;
