@@ -191,7 +191,10 @@ small,.pill,.src,.status,.navfoot,aside small,.message time{font-size:max(12px,.
 .gitrow+.gitrow{border-top:1px solid #dfebe5}
 .gitrow .flex{flex-wrap:wrap;gap:8px}
 .gitrow p,.gitrow .sub{margin:6px 0}
-.gitrow .commit-summary,.workline .commit-summary{font-size:13px;line-height:1.75;color:#263b34;white-space:normal;margin:7px 0}
+.summary-bullets{list-style-type:disc;list-style-type:"-  ";font-size:13px;line-height:1.65;color:#263b34;margin:7px 0 9px;padding-left:1.1em;overflow-wrap:anywhere}
+.summary-bullets li+li{margin-top:4px}
+.summary-bullets li::marker{color:#65716d}
+.commit-more .summary-bullets{font-size:12px}
 .commit-more{margin:5px 0 7px;color:#65716d;font-size:12px;line-height:1.65;overflow-wrap:anywhere}
 .commit-more summary{cursor:pointer}
 .commit-more p{color:#43534e;margin:6px 0}
@@ -229,10 +232,23 @@ function compactCommit(text){
   const prefix=full.slice(0,118),end=prefix.lastIndexOf(' ');
   return {short:(end>=90?prefix.slice(0,end):prefix)+'…',full};
 }
-function commitPreview(text,extra=''){
-  const {short,full}=compactCommit(text);
-  return (short?'<p class="commit-summary">'+esc(short)+'</p>':'')+
-    (full||extra?'<details class="commit-more"><summary>변경 상세</summary>'+(full?'<p>'+esc(full)+'</p>':'')+extra+'</details>':'')
+function summaryItems(text){
+  const marker=/^\s*(?:[-*•]\s+|\d+[.)]\s+)/;
+  return String(text||'').split(/\r?\n/).flatMap(line=>{
+    const marked=marker.test(line);
+    const cleaned=line.replace(marker,'').trim();
+    return marked?cleaned.split(/\s+[-•]\s+/):cleaned.split(/(?<=[.!?。])\s+/);
+  }).map(x=>x.trim()).filter(Boolean)
+}
+function bulletList(items){
+  return items.length?'<ul class="summary-bullets">'+items.map(item=>'<li>'+esc(item)+'</li>').join('')+'</ul>':''
+}
+function summaryBullets(text){return bulletList(summaryItems(text))}
+function commitPreview(text,extra='',limit=3,label='변경 상세'){
+  const items=summaryItems(text),visible=items.slice(0,limit).map(compactCommit);
+  const long=items.length>limit||visible.some(x=>x.full);
+  return bulletList(visible.map(x=>x.short))+
+    (long||extra?'<details class="commit-more"><summary>'+esc(label)+'</summary>'+(long?bulletList(items):'')+extra+'</details>':'')
 }
 function fold(title,body){return '<details class="fold"><summary>'+title+'</summary>'+body+'</details>'}
 function go(i,tab){if(i===4||i===5)i+=7;category=-1;page=i;filter=i===2&&window.reader||i===3&&window.reader&&repos.data.length&&!repos.data.some(r=>r.who==='팀 저장소')?1:0;if(tab!==undefined)filter=tab;$('aside').classList.remove('open');render();scrollTo(0,0)}
@@ -387,7 +403,7 @@ const repos=(()=>{
   }
   function briefText(r,commit){
     const a=brief(r,commit);
-    if(a)return '<p><b>커밋 AI 요약</b> · '+esc(a.text)+'</p><small>'+esc(a.basis)+'</small>';
+    if(a)return '<b>커밋 AI 요약</b>'+commitPreview(a.text)+'<small>'+esc(a.basis)+'</small>';
     if(!window.teamView&&!approved.includes(key(r)))return '<p class="sub">커밋 요약은 공개 GitHub 자동 조회를 켜야 해.</p>';
     if(!commit||commit!==r.timedCommit)return '<p class="sub">커밋 정보를 확인하지 못했어. 자동 조회와 GitHub 연결을 확인해.</p>';
     return '<p class="sub">'+esc(window.reader?.analysisHint?.('commit_summary')||'커밋 요약 대기 중')+'</p>'
@@ -560,7 +576,7 @@ const repos=(()=>{
         })():
         (h.limited?'<p>ZIP 64MB 초과 · 브랜치 최신 커밋을 확인했어. 전체 저장소 비교는 생략했어.</p>':'')+
         (h.subject?'<p><b>'+esc(h.subject)+'</b></p>':'')+
-        briefText(r,h.commit)+(!brief(r,h.commit)&&analysis?'<p>ZIP 비교 · '+esc(String(analysis.completed).slice(0,180))+'</p>':'')+
+        briefText(r,h.commit)+(!brief(r,h.commit)&&analysis?'<b>ZIP 비교</b>'+commitPreview(analysis.completed):'')+
         '<p class="sub">'+esc(detail)+'</p>')+'<div class="flex">'+link({...r,commit:''},h.commit)+(fresh?'<button class="link right" onclick="repos.markRead('+i+')">읽음 처리</button>':'')+'</div></div>'
     }).join('')+'</section>'
   }
@@ -689,7 +705,7 @@ const repos=(()=>{
       ${!compact&&r.changes?.length?'<details><summary>변경 파일 전체</summary>'+r.changes.map(([n,t])=>'<p>'+badge(esc(t))+' '+esc(n)+'</p>').join('')+'</details>':''}
       <div class="flex">${r.limited?link({...r,folder:''},r.timedCommit):link(r)}${manage?'<button class="link right" onclick="repos.form('+i+')">수정</button>':''}</div>
       ${r.codeStatus?'<p class="sub">'+esc(r.codeStatus)+'</p>':''}
-      ${!compact&&r.codeCurrent&&r.codeLog?.length?'<p><b>'+esc(r.codeLog[0].part)+'</b> · '+esc(r.codeLog[0].completed)+'</p>':''}
+      ${!compact&&r.codeCurrent&&r.codeLog?.length?'<b>'+esc(r.codeLog[0].part)+'</b>'+commitPreview(r.codeLog[0].completed):''}
       ${!compact&&!r.codeCurrent&&!window.teamView&&r.changes?.length?'<button class="outline" onclick="repos.review('+i+')">변경 내용 검토 요청</button>':''}
       ${!compact&&r.answer?'<pre>'+esc(r.answer)+'</pre>':''}
       ${!compact?'<p class="sub">'+esc(r.file||'')+(r.commit||!r.file?'':' · 커밋 번호가 없어 이력만 표시')+'</p>':''}</section>`
@@ -802,7 +818,7 @@ function workLine(r,feed=false,compact=false){
   const title='<strong>'+esc(r.title)+'</strong>';
   const action=r.index!=null?'<button class="link" onclick="workForm('+r.index+')">수정</button>'+(r.active?'<button class="link" onclick="finishWork('+r.index+')">완료</button>':''):'';
   return '<div class="workline"><div class="flex">'+(r.click?'<button class="grow" style="text-align:left" onclick="'+r.click+'">'+title+'</button>':'<div class="grow">'+title+'</div>')+action+(r.link||'')+'</div>'+
-    (r.context&&r.context!==r.title&&r.context!==r.detail?'<div class="sub">'+esc(r.context)+'</div>':'')+(r.detail?(compact&&r.git?commitPreview(r.detail):'<p>'+esc(r.detail)+'</p>'):'')+'<small>'+esc(label+r.source)+(r.time?' · '+boardDate(r.time):'')+'</small></div>'
+    (r.context&&r.context!==r.title&&r.context!==r.detail?'<div class="sub">'+esc(r.context)+'</div>':'')+(r.detail?(compact?commitPreview(r.detail,'',3,r.git?'변경 상세':'요약 상세'):summaryBullets(r.detail)):'')+'<small>'+esc(label+r.source)+(r.time?' · '+boardDate(r.time):'')+'</small></div>'
 }
 function people(rows){
   return [...new Set([hostLabel(),...repos.data.map(assignee),...rows.map(r=>r.who)])]
@@ -824,11 +840,27 @@ function peopleBoard(){
       (git.length>2?fold('이전 변경 '+(git.length-2)+'건',git.slice(2).map(x=>workLine(x,false,true)).join('')):'')+'</section>';
     const detail=evidence.map(x=>workLine(x)).join('');
     const right='<section><h3>진행 상황</h3>'+
-      (report?'<div class="workline"><p style="white-space:pre-line">'+esc(report.text)+'</p><small>사내 AI 요약 · '+esc(report.sources.join(' · '))+' · '+boardDate(report.time)+'</small></div>':
+      (report?'<div class="workline">'+commitPreview(report.text,'',4,'진행 상황 상세')+'<small>사내 AI 요약 · '+esc(report.sources.join(' · '))+' · '+boardDate(report.time)+'</small></div>':
         '<p class="sub">'+esc(reason)+'</p>')+
       notes.map(x=>workLine(x)).join('')+(detail?fold('관련 기록 '+evidence.length+'건',detail):'')+'</section>';
     return '<section class="person"><h2>'+esc(who)+(who===hostLabel()&&!window.teamView?' <small>나</small>':'')+'</h2><div class="workcols">'+left+right+'</div></section>'
   }).join('')
+}
+function updatesWorkPanel(){
+  const report=personReports.find(p=>p.name===hostLabel()&&p.sources.some(t=>['ChatGPT','OpenCode','Obsidian'].includes(t))&&
+    (window.teamView||!p.sources.includes('Obsidian')||window.reader?.includeLocal?.()));
+  const rows=mix.progressRows().filter(x=>x.source.endsWith(' 요약')).sort((a,b)=>(b.time||0)-(a.time||0));
+  let content='';
+  if(report){
+    content='<div class="workline"><strong>'+esc(report.name)+'</strong>'+commitPreview(report.text,'',4,'요약 상세')+
+      '<small>'+esc(report.sources.join(' · '))+' · '+boardDate(report.time)+'</small></div>';
+  }else if(rows.length){
+    content=rows.slice(0,4).map(r=>workLine({...r,click:undefined},false,true)).join('');
+  }else{
+    content='<p class="sub">대화와 메모의 AI 요약이 준비되면 표시돼.</p>';
+  }
+  return '<section class="panel"><h2>최근 업무 요약</h2>'+content+
+    '<button class="link" onclick="go(2)">연결된 자료 보기</button></section>'
 }
 function workForm(index=-1){
   const row=manualWork[index]||{};
@@ -1069,7 +1101,7 @@ const mix=(()=>{
     if(!x)return '';
     const labels={part:'작업 위치',completed:'지금까지 한 일',in_progress:'하고 있는 일',goal:'목표',problem:'문제',actions:'처리 과정',decisions:'결정',result:'현재 결과',pending:'남은 일'};
     return '<details class="soft"><summary>'+esc(r.title)+' · 대화 분석</summary>'+
-      Object.entries(labels).filter(([k])=>x[k]).map(([k,label])=>'<p><b>'+label+'</b><br>'+esc(x[k])+'</p>').join('')+'</details>'
+      Object.entries(labels).filter(([k])=>x[k]).map(([k,label])=>'<div><b>'+label+'</b>'+summaryBullets(x[k])+'</div>').join('')+'</details>'
   }
   function modelInput(){
     return JSON.stringify({areas,existing:groups.slice(1).map(g=>g.name).slice(0,100),
@@ -1622,7 +1654,7 @@ const mix=(()=>{
     ${progressPanel()}
     <div class="flex" style="margin:18px 0"><select class="grow" style="margin:0" aria-label="업무 선택" onchange="mix.choose(this.selectedIndex)">${groups.map((g,i)=>'<option '+(group===i?'selected':'')+'>'+esc(g.name)+' ('+g.items.length+')</option>').join('')}</select><button class="outline" onclick="mix.newGroup()">＋ 세부 업무</button></div>
     <div class="save-bar">${window.reader?'<button class="primary" onclick="mix.saveLocal()">업무 저장</button> <small>미분류 대화와 연결한 메모까지 팀에 공유돼.</small>':'미리보기에서는 새로고침하면 연결이 초기화돼.'}</div>
-    ${group&&groups[group].analysis?'<section class="panel"><h2>업무 요약</h2><pre class="prose">'+esc(groups[group].analysis)+'</pre></section>':''}
+    ${group&&groups[group].analysis?'<section class="panel"><h2>업무 요약</h2>'+summaryBullets(groups[group].analysis)+'</section>':''}
 
     ${items().length?synthesis():`<div class="soft">${group?'아직 연결된 기록이 없어. 사이드바에서 자료 추가를 눌러.':'미분류 기록이 없어. 위 목록에서 업무를 선택해.'}</div>`}`
   }
@@ -1846,9 +1878,9 @@ if(page===1)html='<div class="flex"><h1 class="grow">할 일</h1><button class="
 if(page===2&&window.reader&&!filter)filter=1;
 if(page===2&&!window.reader)html=title('업무 분야와 작업 배경, 진행 상황을 확인해.')+tabs(window.reader?['전체 예시','OpenCode','ChatGPT','Obsidian']:['전체','OpenCode','ChatGPT','Obsidian'])+categoryBar()+heading('12월 28일 · 예시')+list(logs,log,l=>(category<0||category===l[2])&&(!filter||l[1]===['','OpenCode','ChatGPT','Obsidian'][filter]));
 if(page===3){
- const who=filter?'내 저장소':'팀 저장소',rows=activityRows().filter(x=>!x.source.startsWith('GitHub 변경 확인'));
- html=title('저장소별 최신 변경과 커밋 시각을 확인해.')+repos.updatesPanel(false)+
- (rows.length?heading('최근 변경')+rows.slice(0,5).map(x=>workLine(x,true)).join('')+(rows.length>5?fold('이전 변경 '+(rows.length-5)+'건',rows.slice(5).map(x=>workLine(x,true)).join('')):''):'')+
+ const who=filter?'내 저장소':'팀 저장소',rows=activityRows().filter(x=>x.git&&!x.source.startsWith('GitHub 변경 확인'));
+ html=title('최신 커밋과 대화·메모에서 정리한 업무 변경을 확인해.')+repos.updatesPanel(false)+updatesWorkPanel()+
+ (rows.length?heading('최근 변경')+rows.slice(0,5).map(x=>workLine(x,true,true)).join('')+(rows.length>5?fold('이전 변경 '+(rows.length-5)+'건',rows.slice(5).map(x=>workLine(x,true,true)).join('')):''):'')+
  tabs(['팀 저장소','내 저장소'])+(repos.cards(who)||'<p class="soft">설정에서 '+who+'를 연결하면 변경 내역이 여기에 표시돼.</p>')
 }
 if(page>=11)html=mix.project(page-11);

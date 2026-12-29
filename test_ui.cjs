@@ -167,6 +167,10 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  ev('go(3)');
  assert(get('article').innerHTML.includes('owner/paging'));
  assert(!get('article').innerHTML.includes('repos.form'));
+ assert(get('article').innerHTML.includes('최근 업무 요약'));
+ assert(!get('article').innerHTML.includes('mix.original('));
+ assert(!get('article').innerHTML.includes('모호한 요청'));
+ assert(get('article').innerHTML.includes('AI 요약이 준비되면'));
  get('dialog').showModal=()=>{};
  for(const kind of ['gpt','git','flow']){
    ev("addMaterial('"+kind+"')");
@@ -388,9 +392,16 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  for(const term of ['조건 변경0','실행 오류','설계안','기준 확정','GitHub 코드 분석'])assert(input.includes(term),term);
  ev('go(0)');
  assert.equal(get('article').innerHTML.split('통합 결과').length,2);
- assert(get('article').innerHTML.includes('조회 조건을 변경했고 오류를 재현 중이야.'));
+ assert(get('article').innerHTML.includes('<li>조회 조건을 변경했고 오류를 재현 중이야.</li>'));
  assert(!get('article').innerHTML.includes('지금까지 한 일'));
  assert(get('article').innerHTML.includes('commit/'+'a'.repeat(40)));
+ ev('go(3)');
+ assert(get('article').innerHTML.includes('최근 업무 요약'));
+ assert(get('article').innerHTML.includes('<li>조회 조건을 변경했고 오류를 재현 중이야.</li>'));
+ assert(!get('article').innerHTML.includes('mix.original('));
+ assert(!get('article').innerHTML.includes('실행 확인'));
+ assert(!get('article').innerHTML.includes('설계안'));
+
  cycles=1;
  await ui.reader.sync(true,true);
  assert(entries[0].content.join('').includes('조건 변경1'));
@@ -499,10 +510,14 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert.equal(r.feed()[0].r.repo,'owner/recent');
  const html=r.updatesPanel(false);
  assert(html.indexOf('owner/recent의 커밋 내용')<html.indexOf('owner/old의 커밋 내용'));
- assert(html.includes('커밋 AI 요약'));
+ assert(html.includes('<b>커밋 AI 요약</b><ul class="summary-bullets">'));
  const short=ev("compactCommit('Paging 조건 수정')");
  assert.equal(short.short,'Paging 조건 수정');
  assert.equal(short.full,'');
+ assert.equal(ev("summaryBullets('- 조회 조건 변경\\n- 500행 단위 처리')"),'<ul class="summary-bullets"><li>조회 조건 변경</li><li>500행 단위 처리</li></ul>');
+ assert.equal(ev("summaryBullets('조회 조건을 변경했어. 오류를 재현 중이야.')"),'<ul class="summary-bullets"><li>조회 조건을 변경했어.</li><li>오류를 재현 중이야.</li></ul>');
+ assert.equal(ev("summaryBullets('- GLM 5.3 연결 확인 - 결과 검증')"),'<ul class="summary-bullets"><li>GLM 5.3 연결 확인</li><li>결과 검증</li></ul>');
+ assert(ev("summaryBullets('- <script>')").includes('&lt;script&gt;'));
  const long='조회 조건 개선 및 오류 처리 보완 '.repeat(15);
  r.data[1].commitBriefs[0].text=long;
  const home=r.updatesPanel(true);
