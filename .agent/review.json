@@ -1,33 +1,33 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-018",
+  "task_id": "HUB-019",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "c3ddaa7b4d370298d4c131a9fb79c73b4b852d4d",
-  "code_modified_at": "2026-12-28T09:54:03Z",
-  "title": "프로젝트별 업무와 업데이트 화면 정리",
-  "request": "저장소와 대화를 모으고 변경 사항과 업무 요약을 쉽게 확인하기",
+  "source_commit": "aa2b07260678941fd0d5205b99debf58cf1309f2",
+  "code_modified_at": "2026-12-29T00:12:48Z",
+  "title": "ChatGPT 작업 기록 필터와 변경분 자동 분석",
+  "request": "프로젝트 기록 구분과 메모 및 파일 변경 반영",
   "completed": [
-    "홈, 대화와 메모, 업데이트, 프로젝트로 메뉴 정리",
-    "자료 추가 창 통합",
-    "업무 요약을 먼저 표시하고 원문과 상세 기능 접기",
-    "홈과 통합 맥락에서 단계별 진행률과 예상 남은 시간 표시"
+    "프로젝트 이름으로 작업 기록 필터",
+    "호스트에서 1분마다 로컬 자료 확인",
+    "자동 분석 시 변경분 반영",
+    "연결한 메모와 문서 정보 전송 선택"
   ],
   "verified": [
     "Python 테스트 31개",
-    "Node 화면 테스트와 모의 세션 47개",
-    "대화 1001개 메시지 검색과 페이지 이동"
+    "Node 모의 데이터 필터 및 갱신 테스트"
   ],
   "pending": [
-    "실제 사내 게이트웨이 속도와 PC 화면 확인"
-  ],
-  "validation": [
-    "홈에서 대화 요약과 업무 요약 진행 확인",
-    "프로젝트에서 요약과 원문 확인"
+    "사용자 환경에서 연결 확인"
   ],
   "sha256": {
-    "reader.js": "705ee2af4643f54d72be2f582ae54651b7f281ee6732d8475c1576c490ba1623",
-    "index.html": "bf7953340dac450a85c6698b94b314a6015cd2325baa6f1029bdde94ec92fadd",
-    "index.md": "8fb16ccc5861a8157d485e39a6a04dcd1a93fa663f238d70d40964286e2b701e",
-    "test_ui.cjs": "1007613b5c5b072487f9a7534342ee118b16114bbe1b124b57a13b357bb7df16"
+    "index.html": "732467a6447355535252c9137b8d7ec312b2cd00f520842e5e598b2e341e51ee",
+    "reader.js": "0dd3cfeddda071c0c3fbdffe7df19ca52b9b7c71ec1c818908a77a89fb81d33f",
+    "hub.py": "aed27dd7baf4fd8139c7718121086382a4b969fd3ac55baebb558b6ed50d084c",
+    "local_hub.py": "a3f40965d435376a68d90aedbde9fa0930f7e5f50fbb9b7e361e26c5d9fddd02",
+    "connections.py": "b36413de35bdd664acd6ebc86cede90998efa594241395f0b816018bce605747",
+    "index.md": "a48b87d95e774360a1314f092e3a36b7f72ae53bc05acce5f64ff686bf484835",
+    "test_sharing.py": "870eee05d8ec83cc9b81c82834ce4215960d9ae9b758c70fe21140a67a85ef60",
+    "test_ui.cjs": "fb634531d8d729fe58974e302462d154764302da4ada1a20a282c68a8e93957d",
+    ".agent/index.md": "10a59fe598e19bdc30db184a67d1a9f38c41eeda1388218ce8ccf8e474b15846"
   }
 }
