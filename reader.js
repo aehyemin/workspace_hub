@@ -185,7 +185,7 @@ window.reader = (() => {
     if(!config)return '<p>설정을 읽는 중…</p>';
     const c=config;
     const input=(label,k,hint='',v=c[k]||'',type='text')=>'<label class="setting-field">'+label+'<input name="'+k+'" type="'+type+'" autocomplete="off" placeholder="'+esc(hint)+'" value="'+esc(v)+'"></label>';
-    return '<form class="panel" onsubmit="event.preventDefault();reader.configure(this)"><details class="fold"><summary>로컬 연결</summary><small>Obsidian 일일 메모는 2026-12-24.md처럼 날짜로 저장해.</small>'+
+    return '<form class="panel" onsubmit="event.preventDefault();reader.configure(this)"><details class="fold"><summary>로컬 연결</summary><small>2026-12-24.md 형식의 기존 메모와 새 메모는 1분마다 자동 연결돼. 업무 저장 시 본문도 팀과 공유돼.</small>'+
       input('ChatGPT 프로젝트 이름 · 선택','gptProject','가져올 프로젝트 이름')+
       '<small>입력하면 같은 프로젝트 이름이 적힌 작업 기록만 새로 가져와. 기존 저장본은 유지돼.</small>'+
       input('Obsidian 보관함 · 선택','vault','C:/Notes')+
@@ -200,7 +200,7 @@ window.reader = (() => {
       '<label><input style="width:auto" type="checkbox" name="clear"> 현재 주소의 저장된 키 삭제</label>'+
       input('사내 CA 인증서 경로 · 선택','ca')+
       '<label><input type="checkbox" name="autoAnalysis" '+(c.autoAnalysis?'checked':'')+'> 사내 모델로 대화와 저장소 코드 자동 분석</label>'+
-      '<label><input style="width:auto" type="checkbox" name="localAnalysis" '+(c.localAnalysis?'checked':'')+'> 연결한 메모 본문과 문서 정보도 사내 AI에 포함</label>'+
+      '<label><input style="width:auto" type="checkbox" name="localAnalysis" '+(c.localAnalysis?'checked':'')+'> 일일 메모와 연결한 메모 본문, 문서 정보도 사내 AI에 포함</label>'+
       '<p class="sub">처음에는 연결된 모든 OpenCode 대화 원문을 분석해. 이후 변경을 감지하면 추가·변경분을 분석해. 업무 종합 시 연결된 GPT 작업 기록과 Git 변경 목록도 위 게이트웨이에 보내. 내 저장소와 팀 저장소는 첫 조회 때 지원하는 코드 본문을 보내고 이후에는 변경 부분과 이전 요약을 보내. 비교용 코드와 요약은 허브 자료 폴더에 저장해.</p>'+
       '<button type="button" class="outline" onclick="reader.test()">저장된 모델 연결 확인</button><p id="testStatus"></p></details><details class="fold"><summary>허브 자동 업데이트</summary><label><input type="checkbox" style="width:auto" name="windowsProxy" '+(c.windowsProxy?'checked':'')+'> Windows 프록시 인증 사용 (407)</label><p class="sub">회사에서 관리하는 Windows 프록시에서만 켜줘. 허브 업데이트와 공개 저장소 자동 조회에 현재 로그인 계정을 사용해. 별도의 비밀번호 입력은 없어. 아래에서 설정을 저장한 뒤 연결을 확인해.</p>'+
       '<label><input type="checkbox" style="width:auto" name="autoUpdate" '+(c.autoUpdate?'checked':'')+'> GitHub에서 새 버전 다운로드 후 자동 재시작</label><p class="sub">호스트 탭에서 시작할 때, 10분마다, 전체 새로고침 때 공개 저장소 aehyemin/workspace_hub의 main ZIP을 확인해. 팀 공유 중이거나 저장하지 않은 작업이 있으면 적용을 보류해.</p>'+
@@ -218,7 +218,7 @@ window.reader = (() => {
     if(running)return toast('홈에서 분석을 중지한 후 설정을 변경해.');
     const values=Object.fromEntries(new FormData(form));
     const note=values.autoAnalysis?'자동 분석에 사용할 서버와 모델을 확인해.\n'+values.url+' · '+values.model+'\n연결된 대화 원문과 GPT 기록, Git 변경 목록, 내 저장소와 팀 저장소 코드, 변경 내용이 이 서버로 전송돼.\n':'';
-    if(!confirm(note+(values.autoAnalysis&&values.localAnalysis?'연결한 메모 본문과 문서 경로·크기·수정 시각도 사내 AI에 전송해.\n':'')+'저장하지 않은 업무 변경은 사라져. 설정을 적용하고 다시 열까?'))return;
+    if(!confirm(note+(values.autoAnalysis&&values.localAnalysis?'기존·신규 일일 메모와 연결한 메모 본문, 문서 경로·크기·수정 시각도 사내 AI에 전송해.\n':'')+'저장하지 않은 업무 변경은 사라져. 설정을 적용하고 다시 열까?'))return;
     try{await input('/settings',JSON.stringify(values));location.reload()}catch(e){toast(e.message)}
   }
   async function probe(form){

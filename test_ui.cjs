@@ -378,3 +378,59 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert(!m.autoWork().some(e=>e.content.join('').includes('기준 확정')&&e.content.join('').includes('조건 변경1')));
  console.log('Own code with OpenCode, ChatGPT and Obsidian OK');
 })();
+
+// Daily notes are imported without a click, then tracked by section rather than line.
+(async()=>{
+ const nodes={},get=s=>nodes[s]??={innerHTML:'',style:{},addEventListener(){},classList:{remove(){}}};
+ const section=(title,text,line=1)=>({title,text,line,tasks:[]});
+ const day=(date,...sections)=>({path:'daily/'+date+'.md',date,sections,images:[]});
+ const notes=[day('2026-12-24',section('조회','첫 조회')),day(null,section('임의','연결하지 않은 내용'))];
+ const calls=[];
+ let tick,saved={group:0,repos:[],groups:[{name:'미분류',items:[]},{name:'조회',items:[
+  {id:'daily/2026-12-24.md#1',type:'Obsidian',date:'2026-12-24',title:'daily/2026-12-24.md · 조회',text:'첫 조회',part:section('조회','첫 조회')}
+ ]}]};
+ const ui={document:{querySelector:get,addEventListener(){}},scrollTo(){},setTimeout(){},clearTimeout(){},
+  setInterval(f,ms){if(ms===60000)tick=f},
+  fetch:async(url,opts)=>({ok:true,json:async()=>{
+   if(url==='/state'){if(opts.body)saved=JSON.parse(opts.body).data;return {revision:'rev',data:saved}}
+   if(url==='/settings')return {autoAnalysis:true,localAnalysis:true,vault:'vault'};
+   if(url==='/notes')return JSON.parse(JSON.stringify({notes,skipped:[]}));
+   if(url==='/desktop-sessions'||url==='/public-repos')return [];
+   if(url==='/local')return {files:[],model:{}};
+   if(url==='/auto-analysis'){
+    const p=JSON.parse(opts.body);calls.push(p);
+    return {done:true,job:'daily',total:p.entries.length,processed:p.entries.length,cached:0,
+      results:p.entries.map((e,index)=>({index,answer:JSON.stringify({part:e.name,completed:'분석 완료'})}))};
+   }
+   throw Error(url)
+  }})};
+ ui.window=ui;vm.createContext(ui);
+ const ev=s=>vm.runInContext(s,ui);
+ ev(fs.readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0]);
+ ev(fs.readFileSync('reader.js','utf8').split('// Start on the dashboard')[0]);
+ const m=ev('mix');
+ await m.restore();await ui.reader.setup();await new Promise(r=>setImmediate(r));
+ assert.equal(calls.length,1);assert(!JSON.stringify(calls).includes('연결하지 않은 내용'));
+ await tick();assert.equal(calls.length,1);
+ notes.unshift(day('2026-12-25',section('미분류','새 메모')));
+ await tick();assert.equal(calls.length,2);
+ assert(calls[1].entries.some(e=>e.name.includes('2026-12-25')&&e.content.join('').includes('새 메모')));
+ notes[0].sections=[section('미분류','새 메모 수정'),section('조회','다음 조회',4),section('조회','추가 조회',6)];
+ await tick();assert.equal(calls.length,3);
+ notes[0].sections[1].line=5;notes[0].sections[2].line=7;
+ await tick();assert.equal(calls.length,3);
+ await m.saveLocal();
+ const records=()=>saved.groups.flatMap(g=>g.items);
+ assert.equal(records().length,4);
+ assert.equal(new Set(records().map(r=>r.id)).size,4);
+ assert.equal(records().filter(r=>r.text==='첫 조회').length,1);
+ assert(records().some(r=>r.text==='새 메모 수정'));
+ m.open(saved.groups.findIndex(g=>g.name.includes('2026-12-25')));m.remove(0);
+ await tick();await m.saveLocal();
+ assert.equal(records().length,3);
+ notes[0].sections.pop();await tick();await m.saveLocal();
+ assert.equal(records().length,2);
+ ui.reader.includeLocal=()=>false;
+ assert.equal(m.autoWork().length,0);
+ console.log('Obsidian daily auto-import, edits, repeated headings and exclusions OK');
+})();

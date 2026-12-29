@@ -964,7 +964,7 @@ const mix=(()=>{
   function put(entry){
     if(groups[0].excluded)groups[0].excluded=groups[0].excluded.filter(x=>x!==stampId(entry));
     if(group===0){
-      const label=entry.type==='Obsidian'?entry.part.title:entry.title;
+      const label=entry.type==='Obsidian'?noteTopic(entry):entry.title;
       const known=groups.findIndex((g,i)=>i&&g.items.some(r=>r.type===entry.type&&r.id===entry.id&&(entry.type!=='Obsidian'||r.title===entry.title)));
       const index=known>0?known:matchWork(entry)||target('',plain(label).slice(0,90));
       route(entry,index);
@@ -1107,21 +1107,81 @@ const mix=(()=>{
     }
     put(sessionEntry(s,rows));go(8)
   }
+  function noteEntries(n){
+    const counts=new Map();
+    return n.sections.map(part=>{
+      const count=counts.get(part.title)||0;
+      counts.set(part.title,count+1);
+      // A line number changes every time someone inserts text above a section.
+      const id=JSON.stringify([n.path,part.title,count]);
+      return {type:'Obsidian',id,notePath:n.path,title:n.path+' · '+part.title,
+        text:part.text,part,date:n.date}
+    })
+  }
+  function noteTopic(r){
+    return r.part.title==='미분류'&&r.date?'일일 메모 · '+r.date:r.part.title
+  }
+  function syncNotes(){
+    const existing=new Map();
+    for(const g of groups)for(const r of g.items){
+      if(r.type!=='Obsidian'||!r.part)continue;
+      const path=r.notePath||r.id.replace(/#\d+$/,'');
+      if(!existing.has(path))existing.set(path,[]);
+      existing.get(path).push({g,r})
+    }
+    let updated=0;
+    for(const n of notes){
+      const linked=existing.get(n.path)||[];
+      if(!n.date&&!linked.length)continue;
+      const entries=noteEntries(n);
+      const unused=new Set(linked);
+      for(const entry of entries){
+        const matches=linked.filter(({r})=>r.id===entry.id);
+        if(!matches.length){
+          const legacy=linked.filter(x=>unused.has(x)&&!x.r.notePath&&x.r.part.title===entry.part.title);
+          const old=legacy.find(x=>x.r.part.line===entry.part.line)||legacy.find(x=>x.r.text===entry.text)||
+            (legacy.length===1&&entries.filter(e=>e.part.title===entry.part.title).length===1?legacy[0]:null);
+          if(old)matches.push(...legacy.filter(x=>x.r.id===old.r.id))
+        }
+        for(const match of matches){
+          unused.delete(match);
+          const {g,r}=match;
+          if(r.text!==entry.text||r.date!==entry.date){delete g.analysis;updated++}
+          Object.assign(r,entry);
+          if(n.date&&g===groups[0]){
+            const dest=target('',noteTopic(entry).slice(0,90));
+            if(dest){
+              g.items.splice(g.items.indexOf(r),1);delete g.analysis;
+              if(!matches.some(m=>m.g===groups[dest]))route({...r,automatic:true},dest);
+              updated++
+            }
+          }
+        }
+        if(matches.length||!n.date||excluded(entry))continue;
+        const j=target('',noteTopic(entry).slice(0,90));
+        route({...entry,automatic:true},j);
+        updated++
+      }
+      // Only reconcile sections of files successfully read in this scan.
+      for(const {g,r} of unused)if(r.automatic&&r.notePath){
+        g.items.splice(g.items.indexOf(r),1);delete g.analysis;updated++
+      }
+    }
+    return updated
+  }
   function daily(i){
     const n=notes[i];
     group=0;
-    n.sections.forEach(part=>put({type:'Obsidian',id:n.path+'#'+part.line,title:n.path+' · '+part.title,text:part.text,part,date:n.date}));
+    noteEntries(n).forEach(put);
     go(8);toast(n.sections.length+'개 구역 처리 · 자료에서 확인해.')
   }
   function attachNote(i,j){
-    const n=notes[i],part=n.sections[j];
-    put({type:'Obsidian',id:n.path+'#'+part.line,title:n.path+' · '+part.title,
-      text:part.text,part,date:n.date});go(8)
+    put(noteEntries(notes[i])[j]);go(8)
   }
   function noteList(){
     const dest=$('#noteList');if(!dest)return;
     const term=$('#noteQuery').value.toLowerCase();
-    dest.innerHTML=list(notes,(n,i)=>`<details class="panel"><summary style="cursor:pointer;overflow-wrap:anywhere"><b>${esc(n.path)}</b> · ${n.date?'일일 메모':'날짜 미정'} · ${n.sections.length}개 구역</summary><button class="outline" onclick="mix.daily(${i})">메모 전체 연결</button>
+    dest.innerHTML=list(notes,(n,i)=>`<details class="panel"><summary style="cursor:pointer;overflow-wrap:anywhere"><b>${esc(n.path)}</b> · ${n.date?'일일 메모 · 자동 연결':'날짜 미정'} · ${n.sections.length}개 구역</summary>${!n.date||noteEntries(n).some(excluded)?'<button class="outline" onclick="mix.daily('+i+')">'+(n.date?'제외한 구역 다시 연결':'메모 전체 연결')+'</button>':''}
     ${n.sections.map((p,j)=>`<div class="item"><div class="grow"><strong>${esc(p.title)}</strong><pre class="prose">${esc(p.text)}</pre>
     ${p.tasks.map(t=>'<div class="sub">할 일 후보 · '+esc(t.text)+' · 기한 '+esc(t.due||'미정')+'</div>').join('')}
     </div></div>`).join('')}
@@ -1129,7 +1189,7 @@ const mix=(()=>{
     n=>n.path.toLowerCase().includes(term)||n.sections.some(p=>(p.title+p.text).toLowerCase().includes(term)));
   }
   function notesView(){
-    return '<p class="lead">연결한 메모는 업무 저장 시 팀에 전체 내용이 공유돼.</p>'+
+    return '<p class="lead">날짜 메모는 자동 연결돼. 업무 저장을 누르면 연결된 메모 본문도 팀과 공유돼.</p>'+
       '<div class="flex"><h2>메모 '+notes.length+'개</h2><button class="outline right" onclick="go(7)">보관함 설정</button></div>'+
       (skipped.length?'<p>읽지 못한 항목 · '+esc(skipped.join(', '))+'</p>':'')+
       '<input placeholder="메모 제목 또는 내용 검색" id="noteQuery" oninput="mix.noteList()"><div id="noteList"></div>';
@@ -1156,21 +1216,13 @@ const mix=(()=>{
       notes=data.notes;skipped=data.skipped;connected=true;
       if(jump){page=2;filter=3;scrollTo(0,0)}
       if(!quiet&&(page===2&&filter===3||page===7))render();
-      let updated=0;
-      for(const g of groups)for(const r of g.items.filter(r=>r.type==='Obsidian')){
-        const n=notes.find(n=>r.id===n.path+'#'+r.part.line);
-        const same=n?.sections.filter(p=>p.title===r.part.title)||[];
-        const part=same.find(p=>p.line===r.part.line)||(same.length===1?same[0]:null);
-        if(part&&JSON.stringify(part)!==JSON.stringify(r.part)){
-          Object.assign(r,{id:n.path+'#'+part.line,part,text:part.text,date:n.date});delete g.analysis;updated++
-        }
-      }
+      const updated=syncNotes();
       if(updated)localDesk.reset();
       if(quiet&&changed&&page===2&&filter===3){
         if(!document.activeElement?.matches?.('input,textarea,select')&&!$('dialog').open)render();
         else noteList();
       }
-      if(updated&&page===8&&!$('dialog').open)render();
+      if(updated&&[0,3,8].includes(page)&&!$('dialog').open&&!document.activeElement?.matches?.('input,textarea,select,[contenteditable]'))render();
       if(!quiet||jump)toast('메모 '+notes.length+'개 확인 · 연결 구역 '+updated+'개 갱신');
       return updated
     }catch(e){if(!quiet||!connected)toast(e.message);return 0}finally{loading=false}
@@ -1364,7 +1416,7 @@ const mix=(()=>{
     create(name,area){const j=target(area,name);if(j){closeBox();this.open(j)}},
     choose(i){localDesk.reset();group=i;render()},
     remove(i){delete groups[group].analysis;localDesk.reset();const [removed]=items().splice(i,1);
-      if(['OpenCode','Git','ChatGPT'].includes(removed.type)){
+      if(['OpenCode','Git','ChatGPT','Obsidian'].includes(removed.type)){
         groups[0].excluded=[...new Set([...(groups[0].excluded||[]),stampId(removed)])]
       }
       render()},
@@ -1521,7 +1573,7 @@ $('aside').innerHTML=`<div class="brand"><svg width="26" height="26" viewBox="0 
 let html='',title=s=>'<h1>'+names[page]+'</h1><p class="lead">'+s+'</p>';
 if(page===0){
  html='<div class="flex"><h1 class="grow">팀 업무 현황</h1><button class="outline" onclick="workForm()">＋ 진행 상황</button>'+(window.reader?'<button class="primary" onclick="mix.saveLocal()">업무 저장</button>':'')+'</div>'+
- '<p class="lead">'+(window.reader?'업무 저장 시 연결한 대화와 메모도 팀에 공유돼.':'미리보기 · 실제 자료는 run.bat으로 실행해.')+'</p>'+
+ '<p class="lead">'+(window.reader?'업무 저장 시 대화와 자동 연결된 일일 메모 본문도 팀에 공유돼.':'미리보기 · 실제 자료는 run.bat으로 실행해.')+'</p>'+
  progressPanel()+peopleBoard()+
  `<button class="homejump" onclick="go(1)"><strong class="grow">할 일</strong>오늘 ${n}건 ${icon('next')}</button>`
 }
