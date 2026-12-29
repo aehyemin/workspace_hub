@@ -42,6 +42,7 @@ def init(server):
     server.pending=None
     server.saved_key = False
     server.key_warning = ""
+    server.path_warning = ""
     server.config = dict(url=os.getenv("HUB_LLM_URL",""), model=os.getenv("HUB_LLM_MODEL",""),
                          ca=os.getenv("HUB_CA_FILE",""), token=os.getenv("HUB_LLM_KEY",""))
     if not local_hub.gateway(server.config):
@@ -53,7 +54,7 @@ def settings(server):
     return dict(firstAnalysis=bool(server.workspace and not (server.workspace/".hub-analysis-started").exists()),
                 autoAnalysis=server.auto_analysis,localAnalysis=server.local_analysis,gptProject=server.gpt_project,windowsProxy=server.windows_proxy,autoUpdate=server.auto_update,project=str(server.folder),workspace=str(server.workspace or ""),
                 vault=str(server.vault or ""),url=server.config["url"],model=server.config["model"],
-                ca=server.config["ca"],hasKey=bool(server.config["token"]),
+                pathWarning=server.path_warning,ca=server.config["ca"],hasKey=bool(server.config["token"]),
                 persistent=key_store.AVAILABLE,savedKey=server.saved_key,keyWarning=server.key_warning,
                 team=t.origin if t else "",teamUntil=t.until if t else 0,
                 teamScope=", ".join(sorted(map(str,t.peers))) if t else "")
@@ -127,6 +128,7 @@ def configure(server, values, app, persist=True):
     server.saved_key=saved
     if persist:
         server.key_warning=""
+        server.path_warning=""
     server.folder,server.vault,server.workspace,server.config = folder,vault,workspace,config
     server.ids.clear()
     return settings(server)
@@ -138,6 +140,19 @@ def restore(server, app):
         values=json.loads(p.read_text("utf8"))
         if os.getenv("HUB_LLM_URL"):
             values.update({k:server.config[k] for k in ("url","model","ca")})
+        # Restore the workspace independently of optional paths from an older installation.
+        server.workspace=local_hub.prepare(path(values["workspace"],create=True),app)
+        missing=[]
+        for field,label in (("project","OpenCode 작업 폴더"),("vault","Obsidian 보관함")):
+            if field=="vault" and not values.get(field):
+                continue
+            try:
+                path(values.get(field,""))
+            except (ValueError,OSError,RuntimeError):
+                missing.append(label)
+                values[field]=str(server.folder) if field=="project" else ""
+        if missing:
+            server.path_warning=", ".join(missing)+" 경로를 다시 확인해. 기존 허브 자료 폴더는 유지했어."
         configure(server,values,app,False)
 
 

@@ -413,8 +413,60 @@ const repos=(()=>{
     const anchor=(href,t)=>'<a class="outline" style="border-radius:8px;color:var(--green);text-decoration:none;display:inline-block" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" href="'+esc(href)+'">'+t+' ↗</a>';
     return (c?anchor(base+'/commit/'+c,'커밋 보기 · '+c.slice(0,7))+' ':'')+anchor(hist,path?'폴더 이력':'커밋 이력');
   }
-  function form(i=-1){
-    const r=data[i]||{};
+  let linkRevision='',lastLinks='',linkQueue=Promise.resolve();
+  const linkKey=r=>JSON.stringify([r.repo,r.branch,r.folder||'']);
+  function linkState(list){
+    return JSON.stringify(list.map(({who,repo,branch,folder,person,commit,file,files})=>({
+      who,repo,branch,folder:folder||'',person:person||'',
+      ...(files&&!String(file||'').startsWith('GitHub · ')?{commit:commit||'',file:file||'',files:[...files]}:{})
+    })))
+  }
+  function saveLinks(list=data){
+    if(!window.reader||window.teamView)return Promise.resolve();
+    if(!linkRevision)return Promise.reject(Error('저장소 설정을 읽지 못했어. 허브를 다시 열고 설정을 확인해.'));
+    const body=linkState(list);
+    const next=linkQueue.then(async()=>{
+      if(body===lastLinks)return;
+      const result=await reader.input('/repo-settings',JSON.stringify({revision:linkRevision,items:JSON.parse(body)}));
+      linkRevision=result.revision;lastLinks=body
+    });
+    linkQueue=next.catch(()=>{});
+    return next
+  }
+  async function restoreLinks(state){
+    if(!state||window.teamView)return;
+    if(Array.isArray(state.approved))approved=state.approved;
+    linkRevision=state.revision;
+    if(!state.items){
+      if(data.length)await saveLinks();
+      return
+    }
+    const existing=new Map(data.map(r=>[linkKey(r),r]));
+    const restored=state.items.map(item=>{
+      const old=existing.get(linkKey(item))||{changes:[]};
+      Object.assign(old,{who:item.who,repo:item.repo,branch:item.branch,folder:item.folder,person:item.person});
+      if(item.files&&(!old.files||old.commit!==item.commit||old.file!==item.file)){
+        Object.assign(old,{files:new Map(item.files),commit:item.commit,file:item.file,changes:[],first:true,codeCurrent:false});
+      }
+      return old
+    });
+    data.splice(0,data.length,...restored);
+    lastLinks=linkState(data);
+    mix.relink()
+  }
+  function recoverable(){
+    if(window.teamView)return '';
+    return approved.map((name,index)=>data.some(r=>key(r)===name)?'':
+      '<button class="outline" onclick="repos.reconnect('+index+')">'+esc(name)+' · 이전 연결 복구</button>').join('')
+  }
+  function reconnect(index){
+    const id=approved[index];
+    if(!id)return;
+    const [repo,branch]=id.split('@');
+    form(-1,{repo,branch})
+  }
+  function form(i=-1,seed={}){
+    const r=data[i]||seed;
     modal('저장소 연결',`<form onsubmit="event.preventDefault();repos.save(this,${i})">
     구분<select name="who"><option>내 저장소</option><option ${r.who==='팀 저장소'?'selected':''}>팀 저장소</option></select>
     팀 저장소 담당자 · 선택<input name="person" maxlength="50" value="${esc(r.person||'')}" placeholder="미입력 시 담당자 미지정">
@@ -424,18 +476,23 @@ const repos=(()=>{
     현재 ZIP의 커밋 번호 (알 때만 입력)<input name="commit" pattern="[0-9a-fA-F]{40}" placeholder="전체 40자리" value="${esc(r.commit||'')}">
     <p id="repoErr" role="alert"></p><button class="primary">적용</button></form>`)
   }
-  function save(f,i){
+  async function save(f,i){
     const r=Object.fromEntries(new FormData(f));
     r.repo=parse(r.repo);r.person=r.person.trim();
     r.folder=r.folder.trim().replace(/^\/+|\/+$/g,'');
     if(!r.repo||['.','..'].includes(r.branch)||r.folder.split('/').includes('..')){
       $('#repoErr').textContent='저장소 이름과 폴더 경로를 확인해.';return
     }
-    const old=data[i];
+    if(data.some((x,j)=>j!==i&&linkKey(x)===linkKey(r))){
+      $('#repoErr').textContent='이미 연결한 저장소와 폴더야. 기존 항목을 수정해.';return
+    }
+    const old=data[i],next=data.slice();
+    if(i<0)next.push(r);else next[i]=linkKey(old)===linkKey(r)?{...old,...r}:r;
+    try{await saveLinks(next)}catch(e){$('#repoErr').textContent='연결 저장 실패 · '+e.message;return}
     if(i<0)data.push(r);
-    else if(old.repo===r.repo&&old.folder===r.folder&&old.branch===r.branch)data[i]=Object.assign(old,r);
+    else if(linkKey(old)===linkKey(r))data[i]=Object.assign(old,r);
     else {r.commit='';data[i]=r}
-    mix.relink();mix.syncRepo(i<0?data[data.length-1]:data[i]);closeBox();render();toast('저장소를 적용했어. 업무 저장을 눌러 변경을 저장해.')
+    mix.relink();mix.syncRepo(i<0?data[data.length-1]:data[i]);closeBox();render();toast(window.teamView?'업무 저장을 누르면 변경이 공유돼.':'저장소 연결을 저장했어.');if(i<0&&approved.includes(key(r)))poll(false,key(r)).then(()=>{render();reader.analyzeCode()})
   }
   const key=r=>r.repo+'@'+r.branch;
   let approved=[],polling=false;
@@ -529,6 +586,7 @@ const repos=(()=>{
       const snap=await reader.input('/snapshot',file,[r.repo,r.branch,r.folder||'']);
       if(data[i]!==r)return;
       const first=!r.files,count=applySnapshot(r,snap,file.name);
+      await saveLinks();
       if(staged.has(r))reader.analyzeCode();
       render();toast((first?'첫 ZIP 등록':'변경 파일 '+count+'개')+' · 업데이트에 반영')
     }catch(e){toast(e.message)}finally{r.loading=false}
@@ -539,6 +597,7 @@ const repos=(()=>{
     const enabled=!approved.includes(key(r));
     if(enabled&&!confirm(r.repo+' · '+r.branch+' 공개 ZIP을 시작할 때, 전체 새로고침 때, 10분마다 GitHub에서 받을까? 공개 저장소 이름과 브랜치, 커밋 번호로 GitHub에서 시각과 제목도 확인해.'))return;
     try{
+      await saveLinks();
       approved=await reader.input('/public-repos',JSON.stringify({repo:r.repo,branch:r.branch,enabled}));
       errors.delete(key(r));render();
       if(enabled){await poll(false,key(r));reader.analyzeCode();render()}
@@ -617,7 +676,7 @@ const repos=(()=>{
     if(selected)return link({...selected,commit:''},r.commit||r.linkedCommit);
     return r.repo?link({repo:r.repo},r.commit):'';
   }
-  return {brief,commitJobs,applyCommit,lastTime,feed,markRead,updatesPanel,codeJobs,applyCode,form,save,load,poll,toggle,applySnapshot,errors,cards,searchFiles,fileList,link,parse,sha,recordLink,data,
+  return {saveLinks,restoreLinks,reconnect,recoverable,brief,commitJobs,applyCommit,lastTime,feed,markRead,updatesPanel,codeJobs,applyCode,form,save,load,poll,toggle,applySnapshot,errors,cards,searchFiles,fileList,link,parse,sha,recordLink,data,
     review(i){localDesk.review('repo',i)},
     preview(i){const r=data[i];return JSON.stringify({area:r.area,folder:r.folder,changes:r.changes?.slice(0,250),commit:r.commit},null,2)}
   };
@@ -1771,7 +1830,7 @@ if(page===3){
 if(page>=11)html=mix.project(page-11);
 if(page===8)html=mix.view();
 if(page===7)html=title('자료를 가져올 위치와 자동 분석, 팀 접속을 설정해.')+(window.reader?reader.panel():'<p>실제 연결은 run.bat으로 실행해. 일일 메모 이름은 2026-12-24.md 형식이야.</p>')+
- fold('연결한 저장소 · '+repos.data.length,repos.cards(null,true,true)+'<button class="outline" onclick="repos.form()">＋ 저장소 연결</button> <button class="primary" onclick="mix.saveLocal()">저장소와 업무 저장</button>')+
+ fold('연결한 저장소 · '+repos.data.length,repos.recoverable()+repos.cards(null,true,true)+'<button class="outline" onclick="repos.form()">＋ 저장소 연결</button> <button class="primary" onclick="mix.saveLocal()">저장소와 업무 저장</button>')+
  fold('표시 이름',ownerSettings());
 const opened=page===7?Array.from(document.querySelectorAll?.('article details.fold[open]')||[],d=>d.firstElementChild.textContent.split(' · ')[0]):[];
 $('article').innerHTML=html;

@@ -31,6 +31,34 @@ class Sharing(TestCase):
         return json.dumps(dict(data=data,revision=local_hub.state(self.state)["revision"],
                                plans={"1":[dict(path="x.py",status="분기 확인",current=None)]})).encode()
 
+    def test_repo_links_survive_new_app_and_missing_paths(self):
+        stored=self.root/"settings.json"
+        old=self.root/"workspace_hub-main"
+        old.mkdir()
+        with mock.patch("connections.settings_file",return_value=stored),mock.patch.dict("os.environ",{},clear=True):
+            connections.configure(self.server,dict(workspace=str(self.state),project=str(old),vault=str(old),
+                url="https://demo.invalid/v1",model="demo",autoAnalysis=True),hub.ROOT)
+            hub.public_repos(self.server,"owner/demo@main",True)
+            rev=hub.repo_settings(self.server)["revision"]
+            rows=[dict(repo="owner/demo",who="팀 저장소",branch="main",person="team",folder="test",token="hidden",files=[["f.sql","hash"]])]
+            raw=json.dumps(dict(revision=rev,items=rows)).encode()
+            hub.repo_settings(self.server,raw)
+            with self.assertRaises(hub.ReaderError):
+                hub.repo_settings(self.server,raw)
+            old.rmdir()
+            with hub.make_server(self.root) as new:
+                connections.restore(new,hub.ROOT)
+                self.assertEqual(new.workspace,self.state)
+                self.assertTrue(new.path_warning)
+                self.assertIsNone(new.vault)
+                self.assertTrue(new.auto_analysis)
+                self.assertEqual(hub.public_repos(new),["owner/demo@main"])
+                result=hub.repo_settings(new)
+                self.assertNotIn("hidden",json.dumps(result))
+                self.assertEqual(result["items"][0]["person"],"team")
+                self.assertEqual(result["items"][0]["files"],[["f.sql","hash"]])
+                self.assertIsNone(local_hub.state(new.workspace)["data"])
+
     def test_public_snapshots(self):
         import io
         import zipfile

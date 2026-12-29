@@ -504,3 +504,35 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert(ui.reader.analysisHint('person_summary').includes('자동 분석을 켜고'));
  console.log('Commit ordering, summaries and setup guidance OK');
 })();
+
+// Repository settings must survive a new tab with no saved work bundle.
+(async()=>{
+ let stored={revision:'0',items:null};
+ function newTab(){
+   const nodes={},get=s=>nodes[s]??={innerHTML:'',style:{},classList:{remove(){}},close(){},addEventListener(){}};
+   const ui={document:{querySelector:get,addEventListener(){}},FormData:class{constructor(form){return Object.entries(form)}},scrollTo(){},setTimeout(){},clearTimeout(){}};
+   ui.window=ui;vm.createContext(ui);
+   const ev=s=>vm.runInContext(s,ui);
+   ev(fs.readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0]);
+   ui.reader={mount(){},input:async(path,raw)=>{
+     assert.equal(path,'/repo-settings');
+     const payload=JSON.parse(raw);
+     assert.equal(payload.revision,stored.revision);
+     stored={items:payload.items,revision:String(+stored.revision+1)};
+     return stored
+   }};
+   return ev('repos')
+ }
+ const first=newTab();
+ await first.restoreLinks(stored);
+ const settings={repo:'demo/repo',branch:'main',folder:'src',who:'팀 저장소',person:'dev',commit:''};
+ await first.save(settings,-1);
+ assert.equal(stored.items.length,1);
+ const second=newTab();await second.restoreLinks(stored);
+ assert.equal(second.data[0].person,'dev');
+ await second.save({...settings,person:'lead'},0);
+ const third=newTab();await third.restoreLinks(stored);
+ assert.equal(third.data.length,1);
+ assert.equal(third.data[0].person,'lead');
+ console.log('Repository registration across restarts OK');
+})();

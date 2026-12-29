@@ -83,6 +83,29 @@ class WorkspaceTests(TestCase):
                     self.assertEqual(local_hub.ask(mode,"preview")["answer"],"result")
                     self.assertEqual(post.call_args.kwargs["json"]["messages"][1]["content"],"preview")
 
+    def test_gateway_paths_and_http_error(self):
+        from types import SimpleNamespace
+        for suffix in ("v1","v1/","v1/chat/completions"):
+            self.assertEqual(local_hub.chat_url("https://demo.invalid/internal/"+suffix),"https://demo.invalid/internal/v1/chat/completions")
+        self.assertEqual(local_hub.chat_url("https://demo.invalid/custom"),"https://demo.invalid/custom")
+        cause=SimpleNamespace(response=SimpleNamespace(status_code=404,text="model_not_found private-data"))
+        self.assertIn("모델 ID",local_hub.gateway_error(cause))
+        self.assertNotIn("private-data",local_hub.gateway_error(cause))
+        cause.response.text="not found"
+        self.assertIn("경로",local_hub.gateway_error(cause))
+
+    @skipUnless(importlib.util.find_spec("httpx"),"Optional httpx")
+    def test_v1_saved_gateway(self):
+        config=dict(url="https://gateway.invalid/v1",model="demo",ca="",token="test-only")
+        with mock.patch("httpx.Client") as client:
+            post=client.return_value.__enter__.return_value.post
+            post.return_value.json.return_value={"choices":[{"message":{"content":"OK"}}]}
+            for kind in ("test","team_code","work_summary","commit_summary","session_summary","person_summary"):
+                local_hub.ask(kind,"test",config)
+                self.assertEqual(post.call_args.args[0],"https://gateway.invalid/v1/chat/completions")
+                self.assertEqual(post.call_args.kwargs["headers"]["Authorization"],"Bearer test-only")
+                self.assertEqual(config["url"],"https://gateway.invalid/v1")
+
     def test_saved_groups(self):
         with TemporaryDirectory() as d:
             root=local_hub.prepare(Path(d)/'local',Path(d)/'app')

@@ -239,6 +239,43 @@ def conversation(folder, sid):
     return transcript(data)
 
 
+def repo_settings(server,raw=b""):
+    """Keep host registrations separate from the shared conversation bundle."""
+    path=server.workspace/".hub-repositories.json"
+    if path.exists() and (not notes.local_file(path) or path.stat().st_size>32*1024*1024):
+        raise ReaderError("저장소 연결 파일을 확인해.")
+    previous=path.read_bytes() if path.exists() else b""
+    revision=hashlib.sha256(previous).hexdigest()
+    if not raw:
+        return dict(revision=revision,items=json.loads(previous) if previous else None)
+    payload=json.loads(raw)
+    if revision!=payload.get("revision"):
+        raise ReaderError("다른 탭에서 저장소 설정을 바꿨어. 새로고침 후 다시 적용해.")
+    items=payload["items"]
+    if not isinstance(items,list):
+        raise ValueError("repositories")
+    clean=[]
+    for row in items:
+        if row["who"] not in ("내 저장소","팀 저장소"):
+            raise ValueError("repository type")
+        fields=("who","repo","branch","folder","person","commit","file")
+        item={k:row.get(k,"") for k in fields}
+        if not all(isinstance(v,str) for v in item.values()):
+            raise ValueError("repository field")
+        files=row.get("files")
+        if files is not None:
+            if not isinstance(files,list) or len(files)>20000 or not all(isinstance(pair,list) and len(pair)==2 and all(isinstance(x,str) for x in pair) for pair in files):
+                raise ValueError("repository files")
+            item["files"]=files
+        clean.append(item)
+    content=json.dumps(clean,ensure_ascii=False,separators=(",",":")).encode()
+    if len(content)>32*1024*1024:
+        raise ReaderError("저장소 설정이 32MB를 초과했어.")
+    if previous!=content:
+        updater.replace(path,content)
+    return dict(revision=hashlib.sha256(content).hexdigest())
+
+
 def public_repos(server, key=None, enabled=False):
     """Keep opt-ins outside the team-editable workspace state."""
     path=server.workspace/".hub-public-repos.json"
@@ -395,7 +432,7 @@ class AnalysisJob:
                         self.error="Python httpx 설치 필요"
                         break
                     elif isinstance(code,int):
-                        self.error=f"사내 게이트웨이 HTTP {code}"
+                        self.error=local_hub.gateway_error(exc)
                         if code in (401,403,404,429) or code>=500:
                             break
                     elif type(exc).__name__ in ("ConnectError","ConnectTimeout","ReadTimeout","ProxyError"):
@@ -467,7 +504,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 <= length <= (64 * 1024 * 1024 if self.path in ("/gpt-zip","/snapshot") else 32*1024*1024 if self.path in ("/state","/auto-analysis") else 256000 if self.path=="/analyze" else 32768):
+            if not 0 <= length <= (64 * 1024 * 1024 if self.path in ("/gpt-zip","/snapshot") else 32*1024*1024 if self.path in ("/state","/auto-analysis","/repo-settings") else 256000 if self.path=="/analyze" else 32768):
                 return self.send_error(400)
             if self.path in ("/update","/check-github"):
                 if not length:
@@ -495,10 +532,18 @@ class Handler(BaseHTTPRequestHandler):
                         rows=connections.configure(self.server,payload,ROOT)
                     else:
                         rows=connections.settings(self.server)
+                        rows["repoSettings"]=repo_settings(self.server)
+                        try:
+                            rows["repoSettings"]["approved"]=public_repos(self.server)
+                        except (ValueError,OSError,ReaderError):
+                            rows["pathWarning"]="자동 조회 설정을 확인해. 저장소 등록 정보는 유지돼."
                 except (connections.TeamError, key_store.StoreError) as exc:
                     raise ReaderError(str(exc)) from None
                 except (KeyError,ValueError,TypeError,OSError,OverflowError,RuntimeError):
                     raise ReaderError("사내 고정 IP, 포트, 인증서와 개인 키 경로를 확인해." if self.path=="/team" else "로컬 경로와 HTTPS 주소, 모델 ID를 확인해. 폴더 변경 전에는 팀 공유를 꺼야 해.") from None
+            elif self.path == "/repo-settings":
+                with self.server.lock:
+                    rows=repo_settings(self.server,self.rfile.read(length))
             elif self.path == "/revision":
                 path = self.server.workspace / ".hub-state.json"
                 if path.exists() and (not notes.local_file(path) or path.stat().st_size>32*1024*1024):
@@ -534,8 +579,8 @@ class Handler(BaseHTTPRequestHandler):
                     rows=local_hub.ask(payload["kind"],payload["content"],self.server.config)
                 except ImportError:
                     raise ReaderError("모델 분석에는 Python httpx 패키지가 필요해.") from None
-                except Exception:
-                    raise ReaderError("사내 Gateway 주소, 모델 ID, 인증, 인증서와 응답 형식을 확인해.") from None
+                except Exception as exc:
+                    raise ReaderError(local_hub.gateway_error(exc)) from None
             elif self.path == "/notes":
                 folder = self.rfile.read(length).decode("utf8").strip().strip('"')
                 target = Path(folder) if folder else self.server.vault

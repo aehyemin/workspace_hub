@@ -171,6 +171,7 @@ window.reader = (() => {
     }finally{checking=false}
   }
   async function applyUpdate(r){
+    if(typeof repos!=='undefined')await repos.saveLinks();
     const result=await input('/update',JSON.stringify({stamp:r.stamp}));
     modal('업데이트 적용 완료','<p>새 브라우저 탭이 열리면 기존 탭은 닫아. 열리지 않으면 터미널 주소를 확인하거나 run.bat을 다시 실행해.</p><pre>'+esc(result.backup)+'</pre>')
   }
@@ -185,7 +186,7 @@ window.reader = (() => {
     if(!config)return '<p>설정을 읽는 중…</p>';
     const c=config;
     const input=(label,k,hint='',v=c[k]||'',type='text')=>'<label class="setting-field">'+label+'<input name="'+k+'" type="'+type+'" autocomplete="off" placeholder="'+esc(hint)+'" value="'+esc(v)+'"></label>';
-    return '<form class="panel" onsubmit="event.preventDefault();reader.configure(this)"><details class="fold"><summary>로컬 연결</summary><small>2026-12-24.md 형식의 기존 메모와 새 메모는 1분마다 자동 연결돼. 업무 저장 시 본문도 팀과 공유돼.</small>'+
+    return (c.pathWarning?'<p role="alert">'+esc(c.pathWarning)+'</p>':'')+'<form class="panel" onsubmit="event.preventDefault();reader.configure(this)"><details class="fold"><summary>로컬 연결</summary><small>2026-12-24.md 형식의 기존 메모와 새 메모는 1분마다 자동 연결돼. 업무 저장 시 본문도 팀과 공유돼.</small>'+
       input('ChatGPT 프로젝트 이름 · 선택','gptProject','가져올 프로젝트 이름')+
       '<small>입력하면 같은 프로젝트 이름이 적힌 작업 기록만 새로 가져와. 기존 저장본은 유지돼.</small>'+
       input('Obsidian 보관함 · 선택','vault','C:/Notes')+
@@ -193,7 +194,7 @@ window.reader = (() => {
       '<small>평소 OpenCode를 실행하는 폴더를 입력해. 변경하면 설정을 먼저 저장해.</small>'+
       '<div><button type="button" class="outline" onclick="reader.checkSessions(this)">저장된 폴더에서 세션 확인</button></div><p id="sessionStatus" role="status"></p>'+
       input('허브 자료 폴더 · Git 외부','workspace')+
-      '</details><details class="fold"><summary>사내 게이트웨이 · AI 분석</summary><p class="sub">사내 승인된 Chat Completions 전체 주소를 입력해. 주소와 모델을 모두 비우면 꺼져.</p>'+
+      '</details><details class="fold"><summary>사내 게이트웨이 · AI 분석</summary><p class="sub">API 주소가 /v1로 끝나면 요청할 때 /chat/completions를 자동으로 붙여. 전체 주소도 그대로 쓸 수 있어. 주소와 모델을 모두 비우면 꺼져.</p>'+
       input('API 주소','url','https://gateway.example/v1/chat/completions')+input('모델 ID','model')+
       input('API 키 · '+(c.persistent?'Windows 자격 증명 관리자':'이 환경에서는 실행 중에만 유지'),'token',c.hasKey?(c.savedKey?'•••••••• · 저장됨 · 비우면 유지':'•••••••• · 사용 중'):'선택','','password')+
       '<small>'+esc(c.keyWarning||'키를 바꾸려면 새 키를 입력해. 저장한 키는 화면에 다시 표시하지 않아.')+'</small>'+
@@ -219,7 +220,7 @@ window.reader = (() => {
     const values=Object.fromEntries(new FormData(form));
     const note=values.autoAnalysis?'자동 분석에 사용할 서버와 모델을 확인해.\n'+values.url+' · '+values.model+'\n연결된 대화 원문과 GPT 기록, Git 변경 목록, 내 저장소와 팀 저장소 코드, 변경 내용이 이 서버로 전송돼.\n':'';
     if(!confirm(note+(values.autoAnalysis&&values.localAnalysis?'기존·신규 일일 메모와 연결한 메모 본문, 문서 경로·크기·수정 시각도 사내 AI에 전송해.\n':'')+'저장하지 않은 업무 변경은 사라져. 설정을 적용하고 다시 열까?'))return;
-    try{await input('/settings',JSON.stringify(values));location.reload()}catch(e){toast(e.message)}
+    try{await repos.saveLinks();await input('/settings',JSON.stringify(values));location.reload()}catch(e){toast(e.message)}
   }
   async function probe(form){
     const box=$('#probeResult');
@@ -277,6 +278,10 @@ window.reader = (() => {
   }
   async function test(){
     const label=$('#testStatus');
+    const form=label.closest?.('form');
+    if(form&&['url','model','token','ca'].some(k=>form.elements[k].value.trim()!==(k==='token'?'':config[k]||''))){
+      label.textContent='주소, 모델 또는 키를 변경했어. 먼저 설정을 저장하고 다시 확인해.';return
+    }
     label.textContent='저장한 주소로 OK 응답 요청 중…';
     try{await input('/analyze',JSON.stringify({kind:'test',content:'Reply OK'}));label.textContent='모델 응답 확인 완료'}
     catch(e){label.textContent=e.message}
@@ -446,7 +451,7 @@ window.reader = (() => {
   }
   async function setup(){
     if(window.teamView){render();return}
-    try{config=await input('/settings','')}catch(e){toast(e.message)}
+    try{config=await input('/settings','');if(config?.repoSettings)await repos.restoreLinks(config.repoSettings)}catch(e){toast(e.message)}
     if(mix.needsSession&&typeof setInterval==='function'){
       sync(true,false,true);
       let tick=0;
