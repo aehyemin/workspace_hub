@@ -1,31 +1,33 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-026",
+  "task_id": "HUB-027",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "39d22e72d9bcc7862b5def6090f7ef612dfb2c19",
-  "code_modified_at": "2026-12-29T04:17:57Z",
-  "title": "최신 커밋 분석과 진행 상황 안내",
-  "request": "최신순으로 정렬하고 커밋 요약과 분석 상태 표시",
+  "source_commit": "ceb1980c33ffd224ab9d214075094c109c595bb9",
+  "code_modified_at": "2026-12-29T04:41:24Z",
+  "title": "게이트웨이 연결, 저장소 설정 복원과 커밋 요약",
+  "request": "게이트웨이 404와 업데이트 시 저장소 등록 정보 유실 개선, 홈 커밋 요약 간결화",
   "completed": [
-    "커밋 시각 기준 최신순 정렬",
-    "최신 커밋의 코드 발췌와 근거 수준을 반영해 대화보다 먼저 요약",
-    "설정과 분석 상태 안내"
+    "/v1 주소의 Chat Completions 경로 자동 보완",
+    "게이트웨이 응답 진단 개선",
+    "저장소 등록 정보 즉시 저장 및 재시작 복원",
+    "홈 커밋 요약 1~2문장, 긴 요약 및 변경 상세 접기"
   ],
   "verified": [
-    "Python 테스트 40개",
-    "Node 화면 및 정렬·커밋 요약 테스트"
+    "Python 테스트 43개",
+    "Node 화면 및 저장소 복원 테스트"
   ],
   "pending": [
-    "실제 사내망 응답 확인"
+    "실제 사내 게이트웨이 응답 확인"
   ],
   "sha256": {
-    "index.html": "1c903c051de646b2c52cfc9d60bcf1bbc2434b78960918d074d2036896e8db1c",
-    "reader.js": "3fa41434c9cc9e15c634554d8bb4a783895430f2907beb8ac0391679499ac2b6",
-    "hub.py": "652aa4367176d46a5f74a11e7065572ba58b81f2c1673677f69cb3d9d91dafd3",
-    "local_hub.py": "54030c968eb7b62f8f938625c5dd8a6508643ecd3a17e07f659f8e0d26212143",
-    "updater.py": "07f724666a46d3509f81b9dbbcfd00d21a3cfcd38c845706f9f041d9d04e71b6",
-    "index.md": "d3da6c0be32897b46ed88792841a560160737881997b1d50740d906d7ac258d5",
-    "test_workspace.py": "0e5c8c3a4a12f0f4e120e3c2234f9308069ca7b7bbe4e5e5fa3a43b826eb9936",
-    "test_ui.cjs": "deed577b11c31843a98283d501609e93fc851a20fa9bf0709af343b2551df9f8"
+    "index.html": "8e81731d0b8a4e22c2dc784fa518b3b7a1b4e12f07fc9146957556f0d64001d7",
+    "reader.js": "cdb65e71ba037e82ce72e58080451fd888a096dd4472c3bc971e0a40ec08a08a",
+    "hub.py": "11f8fccd63dce8c3a482c26e8948214655354bb75949ac5d05ee395dbf866600",
+    "local_hub.py": "d91f0b8aa5655f45b5e27c72e0ec13db5412fbe08b81871f4dd85030fde4c2ab",
+    "connections.py": "6c7053c69e16cb9c53a738516c61db9f3ae287c13c6cd8df364d6c7e1f7e418d",
+    "index.md": "b4b201fc5a7192abb4261d508cc0e422168986b9383ed041273915c4c9948078",
+    "test_sharing.py": "f7d314b1b7c262772a7e0e5ba51341e6043f8d33dc373608e774d522a734fe5c",
+    "test_workspace.py": "8d8792de39e11c99a809c7d1c35351bfd0a075175f5f6158825485c7b51631f2",
+    "test_ui.cjs": "a0e78d3c1421272aa35318a9df201d8feea81ec4e8da73e4a8ad3443925e143d"
   }
 }
