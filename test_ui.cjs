@@ -90,7 +90,7 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  m.open(0);assert(!m.view().includes('파일별 기준 버전'));
  assert.equal(JSON.parse(m.modelInput()).records.length,0);
  run('go(0)');
- for(const t of ['GitHub 업데이트','진행 상황','조회 테스트','코드그룹 판별'])assert(el.article.innerHTML.includes(t),t);
+ for(const t of ['진행 상황','조회 테스트','코드그룹 판별','관련 기록 보기'])assert(el.article.innerHTML.includes(t),t);
  assert(!el.aside.innerHTML.includes('프로젝트'));
  assert(!el.aside.innerHTML.includes('업무 질문'));
  assert.equal(run('typeof contextChat'),'undefined');
@@ -294,7 +294,7 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert.equal(ui.reader.remaining({processed:3,total:10,cached:2},60000),'');
  assert(ui.reader.remaining({processed:4,total:10,cached:2},60000).includes('3분'));
  assert(ui.reader.analysisPanel().includes('완료'));
- ev('go(0)');assert(get('article').innerHTML.includes('완료 · 1단계 대화 요약'));assert.equal(typeof ui.reader.stopAnalysis,'function');
+ ev('go(2,6)');assert(get('article').innerHTML.includes('완료 · 1단계 대화 요약'));ev('go(0)');assert.equal(typeof ui.reader.stopAnalysis,'function');
  await tick();assert.equal(requests.length,2);
  for(const t of ['원천 조회','조회 성능 테스트','종합 결과','시간 초과'])assert(get('article').innerHTML.includes(t),t);
  assert(!get('article').innerHTML.includes('다음 단계'));
@@ -345,7 +345,8 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  await m.addFile(bundle,true);await m.addFile(bundle,true);
  assert(get('article').innerHTML.includes('검토 요약 13'));
  assert(m.gptHome().includes('15건'));
- ev('go(0)');assert(get('article').innerHTML.includes('ChatGPT 작업 기록 · 15건'));
+ ev('go(0)');assert(!get('article').innerHTML.includes('ChatGPT 작업 기록 · 15건'));
+ ev('go(2,2)');assert(get('article').innerHTML.includes('ChatGPT 작업 기록 · 15건'));
  console.log('Project filter, team code and incremental sync OK');
 })();
 
@@ -559,6 +560,15 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert(!home.includes('…'));
  assert(home.includes(long.trim()));
  assert(ev('peopleBoard()').includes('관련 기록 보기'));
+ ev('go(0)');
+ const homePage=get('article').innerHTML;
+ assert.equal(homePage.split('class="panel people-feed"').length,2);
+ assert(!homePage.includes('class="person-main"'));
+ assert(!homePage.includes('class="gptshortcut"'));
+ assert(!homePage.includes('자료 연결 및 분석 상태'));
+ assert(homePage.includes('class="person-records"'));
+ assert(homePage.includes('onclick="go(1)"'));
+ assert(homePage.includes('업무 저장'));
  assert.equal(ev('briefItem('+JSON.stringify(long)+')'),long.trim());
  const sentence='DataStage 데이터 적재 과정에서 서로 다른 데이터 타입으로 인해 발생한 변환 오류를 해결하기 위해 컬럼 매핑 규칙과 유효성 검사 방식을 수정함';
  assert(sentence.length>55);
