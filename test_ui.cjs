@@ -92,16 +92,10 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  run('go(0)');
  for(const t of ['GitHub 업데이트','진행 상황','조회 테스트','코드그룹 판별'])assert(el.article.innerHTML.includes(t),t);
  assert(!el.aside.innerHTML.includes('프로젝트'));
- assert(el.aside.innerHTML.includes('업무 질문'));
- ctx.reader.input=async(path,body)=>{
-   assert.equal(path,'/context-chat');
-   assert.equal(JSON.parse(body).question,'증분 적재');
-   return {answer:'- 증분 키 선정 [1]',sources:[{id:1,title:'조회 업무',source:'사람별 진행 상황',person:'팀원',summary:'키 선정'}]};
- };
- run('contextChat.open()');await run("contextChat.ask({elements:{question:{value:'증분 적재'}}})");
- assert(el.dialog.innerHTML.includes('증분 키 선정'));
- assert(el.dialog.innerHTML.includes('참고 기록 1건'));
- run('closeBox()');
+ assert(!el.aside.innerHTML.includes('업무 질문'));
+ assert.equal(run('typeof contextChat'),'undefined');
+ assert.equal(run("summaryItems('+ 문제 원인으로 인해 처리 방식 변경').length"),1);
+ assert.equal(run("displayText('C:/Users/USER/test.py')"),'test.py');
  console.log('UI tests OK')
 })();
 
@@ -121,19 +115,21 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  await ui.reader.setup();
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(installs,1);
- shared=true;await ui.reader.checkUpdate(false,true);
+ shared=true;dirty=true;await ui.reader.checkUpdate(false,true);
  assert(get('.navfoot').innerHTML.includes('적용하기'));
  assert(ui.reader.panel().includes('새 버전 2'));
  assert(ui.reader.panel().includes('reader.openUpdate()'));
- ui.reader.openUpdate();assert(modalBody.includes('팀 공유 중지 후 확인'));
+ ui.reader.openUpdate();assert(modalBody.includes('같은 주소에서 자동으로 다시 열려'));
 
  shared=false;dirty=true;await ui.reader.checkUpdate(false,true);
  assert(get('#updateOffer').innerHTML.includes('다운로드 및 검증 완료'));
  ui.reader.openUpdate();assert(modalBody.includes('적용하기 · 백업 후 재시작'));
 
  dirty=false;online=false;await ui.reader.checkUpdate(false,true);
- online=true;ui.teamView=true;await ui.reader.checkUpdate(false,true);
- assert.equal(installs,1);
+ online=true;shared=true;await ui.reader.checkUpdate(false,true);
+ assert.equal(installs,2);
+ ui.teamView=true;await ui.reader.checkUpdate(false,true);
+ assert.equal(installs,2);
  console.log('Auto update guards OK');
 })();
 
@@ -141,14 +137,14 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
 (async()=>{
  const nodes={}, get=s=>nodes[s]??={innerHTML:''};
  let rows=[];
- const ui={document:{addEventListener(){}},$:get, page:2, filter:1, esc:run('esc'),list:run('list'),icon:()=>'',tabs:()=>'',categoryOf:()=>'',epoch:run('epoch'),
+ const ui={document:{addEventListener(){}},$:get, page:2, filter:1, esc:run('esc'),displayText:run('displayText'),list:run('list'),icon:()=>'',tabs:()=>'',categoryOf:()=>'',epoch:run('epoch'),
    mix:{sharedActivity:()=>''},fetch:async path=>({ok:true,json:async()=>path==='/settings'?{project:'C:/work'}:rows})};
  ui.window=ui;vm.createContext(ui);
  vm.runInContext(fs.readFileSync('reader.js','utf8').split('// Start on the dashboard')[0],ui);
  ui.render=ui.reader.mount;
  await ui.reader.setup();
  await ui.reader.reload();
- assert(get('#matches').innerHTML.includes('C:/work'));
+ assert(!get('#matches').innerHTML.includes('C:/work'));
  rows=[{title:'first',updated:1},{title:'second',updated:2}];
  await ui.reader.checkSessions({});
  assert(get('#sessionStatus').textContent.includes('세션 2개'));
@@ -161,7 +157,8 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert(get('#matches').innerHTML.includes('second'));
  rows=[{id:'ses_b',title:'room',directory:'C:/test<dir>'}];
  await ui.reader.switchSource();
- assert(get('#matches').innerHTML.includes('C:/test&lt;dir&gt;'));
+ assert(!get('#matches').innerHTML.includes('C:/test'));
+ assert(get('#matches').innerHTML.includes('room'));
  assert(get('#oc').innerHTML.includes('작업 폴더로 돌아가기'));
  ui.teamView=true;ui.reader.mount();
  assert(get('article').innerHTML.includes('저장한 대화'));
@@ -224,7 +221,7 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert.equal(flat().find(r=>r.id==='ses_0').refIndex,0);
  assert.equal(r.data[0].history.length,1);
  ev('go(0)');
- for(const word of ['GitHub 새 변경 1곳','10:05 KST','허브 확인','Paging &lt;fix&gt;','paging.py','읽음 처리'])assert(get('article').innerHTML.includes(word),word);
+ for(const word of ['GitHub 새 변경 1곳','10:05 KST','Paging &lt;fix&gt;','paging.py','읽음 처리'])assert(get('article').innerHTML.includes(word),word);
  r.markRead(0);
  assert(!get('article').innerHTML.includes('GitHub 새 변경'));
  assert(r.updatesPanel(false).includes('Paging &lt;fix&gt;'));

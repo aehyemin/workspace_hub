@@ -505,7 +505,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not connections.authorized(self):return
         shared=hasattr(self.server,"owner")
-        if shared and self.path not in ("/state","/snapshot","/gpt-zip","/local","/revision","/context-chat"):
+        if shared and self.path not in ("/state","/snapshot","/gpt-zip","/local","/revision"):
             return self.send_error(403)
         if (self.headers.get("Host") != self.server.host or
                 self.headers.get("Origin") != getattr(self.server,"origin","http://" + self.server.host) or
@@ -522,13 +522,17 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception:
                         raise ReaderError("업데이트 폴더와 설치 파일을 확인해. ZIP은 40개 이하로 보관해.") from None
                 else:
-                    if self.server.team:
-                        raise ReaderError("설정에서 팀 공유를 중지한 뒤 적용해.")
+                    snapshot=None
                     try:
                         request=json.loads(self.rfile.read(length))
+                        snapshot=connections.capture_team(self.server)
+                        if self.server.team:connections.stop_team(self.server)
                         rows=updater.install(ROOT,self.server.workspace,request["stamp"],self.server)
                     except Exception:
+                        if snapshot and not self.server.team:connections.resume_team(self.server,snapshot,Handler)
                         raise ReaderError("설치하지 못했어. ZIP 변경, 파일 권한 및 .hub-backups 폴더를 확인해.") from None
+                    self.server.team_resume=snapshot
+                    rows["teamResume"]=bool(snapshot)
                     self.server.restart=True
             elif self.path in ("/settings","/team","/probe"):
                 payload=json.loads(self.rfile.read(length)) if length else {}
@@ -572,17 +576,6 @@ class Handler(BaseHTTPRequestHandler):
                                 for i,g in enumerate(rows["data"]["groups"]) if i and g.get("handoff")}
                 except (ValueError,TypeError,KeyError,OSError,RecursionError,AttributeError,IndexError):
                     raise ReaderError("로컬 업무 파일을 확인해. 저장 한도는 32MB야.") from None
-            elif self.path == "/context-chat":
-                payload=json.loads(self.rfile.read(length))
-                question=payload.get("question","")
-                history=payload.get("history",[])
-                if not isinstance(question,str) or not 0<len(question.strip())<=1000 or not isinstance(history,list) or len(history)>2 or any(not isinstance(q,str) or len(q)>1000 for q in history):
-                    raise ReaderError("질문은 1000자 이내로 입력해.")
-                owner=getattr(self.server,"owner",self.server)
-                if shared and owner.team is not self.server:return self.send_error(403)
-                with self.server.lock:
-                    data=local_hub.state(self.server.workspace,shared=True).get("data") or {}
-                rows=local_hub.context_question(data,question.strip(),owner.config,history,owner.local_analysis)
             elif self.path == "/local":
                 rows = dict(root="",files=[],model={}) if shared else dict(root=str(self.server.workspace or ""),files=local_hub.files(self.server.workspace),
                             model=local_hub.gateway(self.server.config))
@@ -715,6 +708,10 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if not args.project.is_dir():
         parser.error("Project directory not found")
+    try:
+        resume=json.loads(os.environ.pop("WORKSPACE_HUB_TEAM_RESUME","null"))
+    except (TypeError,ValueError):
+        resume=None
     with make_server(args.project.resolve()) as app:
         app.workspace = local_hub.prepare(args.workspace, ROOT)
         try:
@@ -724,6 +721,7 @@ if __name__ == "__main__":
         import sys
         if "--project" in sys.argv:app.folder=args.project.resolve()
         if "--workspace" in sys.argv:app.workspace=local_hub.prepare(args.workspace,ROOT)
+        if resume:connections.resume_team(app,resume,Handler)
         print("Local workspace:", app.workspace, flush=True)
         url = "http://" + app.host + "/"
         print(url, "  Ctrl+C to stop", flush=True)
@@ -737,4 +735,5 @@ if __name__ == "__main__":
             connections.team(app,{"stop":True},Handler)
     if app.restart:
         print("Restarting Workspace Hub...",flush=True)
+        if app.team_resume:os.environ["WORKSPACE_HUB_TEAM_RESUME"]=json.dumps(app.team_resume)
         os.execv(sys.executable,[sys.executable,"-B",str(ROOT/"hub.py"),*sys.argv[1:]])

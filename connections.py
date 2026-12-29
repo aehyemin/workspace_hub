@@ -33,6 +33,8 @@ def settings_file():
 def init(server):
     server.lock = threading.RLock()
     server.team = None
+    server.team_warning = ""
+    server.team_resume = None
     server.probe = None
     server.auto_update=False
     server.auto_analysis=False
@@ -57,7 +59,7 @@ def settings(server):
                 pathWarning=server.path_warning,ca=server.config["ca"],hasKey=bool(server.config["token"]),
                 persistent=key_store.AVAILABLE,savedKey=server.saved_key,keyWarning=server.key_warning,
                 team=t.origin if t else "",teamUntil=t.until if t else 0,
-                teamScope=", ".join(sorted(map(str,t.peers))) if t else "")
+                teamScope=", ".join(sorted(map(str,t.peers))) if t else "",teamWarning=server.team_warning)
 
 
 def configure(server, values, app, persist=True):
@@ -190,7 +192,7 @@ def endpoint(values):
 
 class Shared(ThreadingHTTPServer):
     daemon_threads = True
-    allow_reuse_address = False
+    allow_reuse_address = os.name!="nt"
 
     def verify_request(self, request, client_address):
         return any(ipaddress.IPv4Address(client_address[0]) in n for n in self.peers)
@@ -274,7 +276,7 @@ def stop_team(server, expected=None):
         t.server_close()
 
 
-def team(server, values, handler):
+def team(server, values, handler, resume=None):
     if values.get("stop"):
         stop_probe(server)
         stop_team(server)
@@ -297,7 +299,8 @@ def team(server, values, handler):
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls.minimum_version=ssl.TLSVersion.TLSv1_2
         try:
-            tls.load_cert_chain(path(values["cert"],False),path(values["key"],False),password=lambda:"")
+            cert,key=path(values["cert"],False),path(values["key"],False)
+            tls.load_cert_chain(cert,key,password=lambda:"")
         except (ValueError, KeyError, OSError):
             raise TeamError("서버 인증서와 일치하는 개인 키의 PEM 파일 경로를 확인해.") from None
     else:
@@ -311,21 +314,66 @@ def team(server, values, handler):
     t.tls,t.owner,t.lock=tls,server,server.lock
     t.host=f"{ip}:{port}"
     t.origin=protocol+"://"+t.host
-    t.password=secrets.token_urlsafe(24) if tls else None
-    t.key=secrets.token_urlsafe(32)
+    t.password=resume["password"] if tls and resume else secrets.token_urlsafe(24) if tls else None
+    t.key=resume["key"] if resume else secrets.token_urlsafe(32)
     t.workspace=server.workspace
-    t.until=int(time.time()*1000)+minutes*60000 if minutes else 0
+    t.cert=str(cert) if tls else ""
+    t.private_key=str(key) if tls else ""
+    t.until=resume["until"] if resume else int(time.time()*1000)+minutes*60000 if minutes else 0
     t.timer=None
     server.team=t
+    server.team_warning=""
     threading.Thread(target=t.serve_forever,args=(0.1,),daemon=True).start()
-    if minutes:
-        t.timer=threading.Timer(minutes*60,stop_team,args=(server,t))
+    if t.until:
+        seconds=max(0,(t.until-int(time.time()*1000))/1000) if resume else minutes*60
+        t.timer=threading.Timer(seconds,stop_team,args=(server,t))
         t.timer.daemon=True
         t.timer.start()
     response=dict(team=t.origin,until=t.until,scope=", ".join(sorted(map(str, peers))))
     if tls:
         response["password"]=t.password
     return response
+
+
+def capture_team(server):
+    """Snapshot only a currently active, expressly started session for a code restart."""
+    with server.lock:
+        t=server.team
+        now=int(time.time()*1000)
+        if not t or (t.until and t.until<=now):
+            return None
+        ip,port=t.host.rsplit(":",1)
+        return dict(ip=ip,port=int(port),peers=",".join(sorted(map(str,t.peers))),
+                    protocol="https" if t.tls else "http",minutes=0,acknowledge=True,
+                    cert=t.cert,key_path=t.private_key,password=t.password,key=t.key,
+                    until=t.until,workspace=str(t.workspace),captured=now)
+
+
+def resume_team(server,snapshot,handler):
+    if not snapshot:return False
+    now=int(time.time()*1000)
+    try:
+        if (str(server.workspace)!=snapshot["workspace"] or not 0<=now-snapshot["captured"]<=300000 or
+            type(snapshot["until"]) is not int or (snapshot["until"] and snapshot["until"]<=now)):
+            return False
+        if not isinstance(snapshot["key"],str) or not snapshot["key"]:
+            raise ValueError()
+        if snapshot["protocol"]=="https" and (not isinstance(snapshot["password"],str) or not snapshot["password"]):
+            raise ValueError()
+        values=dict(ip=snapshot["ip"],port=snapshot["port"],peers=snapshot["peers"],protocol=snapshot["protocol"],
+                    minutes=0,acknowledge=True,cert=snapshot["cert"],key=snapshot["key_path"])
+        # The old listener is closed before restart. Retry briefly if the OS has not released the port.
+        for attempt in range(3):
+            try:
+                if snapshot["until"] and snapshot["until"]<=int(time.time()*1000):return False
+                team(server,values,handler,resume=snapshot)
+                return True
+            except TeamError:
+                if attempt<2:time.sleep(0.4)
+                else:raise
+    except (ValueError,KeyError,TypeError,AttributeError,OSError):
+        server.team_warning="팀 공유 자동 재연결 실패 · 고정 IP와 포트를 확인해."
+        return False
 
 
 def authorized(handler):

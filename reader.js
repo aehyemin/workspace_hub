@@ -63,14 +63,14 @@ window.reader = (() => {
       if (!sessions?.length) {
         target.innerHTML = '<section class="soft"><b>OpenCode가 세션 0개를 반환했어.</b>'+
           '<p>OpenCode를 실행한 터미널에서 pwd를 입력해. 아래 작업 폴더와 다르면 설정에서 변경해.</p>'+
-          '<pre>'+esc(config?.project || '설정에서 작업 폴더 확인')+'</pre>'+
+          
           '<button class="outline" onclick="go(7)">연결 설정 열기</button>'+
           '<p>같은 폴더라면 아래 명령으로 목록을 확인해. 터미널에만 세션이 보이면 그 터미널에서 run.bat을 실행해 봐.</p>'+
           '<code>opencode session list --format json</code></section>';
         return;
       }
       target.innerHTML = list(sessions, (s,i) =>
-        '<div class="item"><div class="grow"><button onclick="reader.open('+i+')">'+esc(s.title)+'</button><div class="sub">'+esc(date(s.updated))+(s.directory?'<br>'+esc(s.directory):'')+'</div></div>'+icon('next')+'</div>',
+        '<div class="item"><div class="grow"><button onclick="reader.open('+i+')">'+esc(displayText(s.title))+'</button><div class="sub">'+esc(date(s.updated))+'</div></div>'+icon('next')+'</div>',
         s => (s.title+' '+categoryOf(s.title)+' '+(s.directory||'')).toLowerCase().includes(term));
       if(term && !sessions.some(s => (s.title+' '+categoryOf(s.title)+' '+(s.directory||'')).toLowerCase().includes(term)))
         target.innerHTML='<p>세션 '+sessions.length+'개 중 검색 결과가 없어. <button class="outline" onclick="reader.clearSearch()">검색 초기화</button></p>';
@@ -95,7 +95,7 @@ window.reader = (() => {
     const view = $('#oc');
     if (!view) return;
     view.innerHTML = '<div class="flex">'+(current?'<button class="outline" onclick="reader.back()">목록</button>':'')+
-      '<strong class="grow">'+(current?esc(current.title):'OpenCode 세션')+'</strong><button class="outline" onclick="reader.reload()" '+(busy?'disabled':'')+'>다시 읽기</button></div>';
+      '<strong class="grow">'+(current?esc(displayText(current.title)):'OpenCode 세션')+'</strong><button class="outline" onclick="reader.reload()" '+(busy?'disabled':'')+'>다시 읽기</button></div>';
     if (!current) view.innerHTML+='<div class="flex"><button class="outline" onclick="reader.switchSource()" '+(busy?'disabled':'')+'>'+(desktop?'작업 폴더로 돌아가기':'모든 로컬 대화방 보기')+'</button><small>'+(desktop?'모든 로컬 대화방 · 보관함과 하위 세션 제외':'작업 폴더 · CLI')+(!busy&&!error&&sessions?' · '+sessions.length+'개':'')+'</small></div>';
     if (busy) {view.innerHTML+='<p>불러오는 중…</p>';return}
     if (error) {view.innerHTML+='<p role="alert">'+esc(error)+'</p>';return}
@@ -125,13 +125,13 @@ window.reader = (() => {
     if(page===7||e.target?.matches?.('textarea'))formDirty=true
   });
   function blocked(r){
-    return running||syncing||r.sharing||r.modified?.length||busy||formDirty||$('dialog').open||mix.unsaved()||localDesk.pending()
+    return running||syncing||r.modified?.length||busy||formDirty||$('dialog').open||mix.unsaved()||localDesk.pending()
   }
   function offerPanel(){
     if(!offer?.next)return '';
     const sharing=config?.team||offer.sharing;
     return '<div class="soft" style="margin-top:10px"><strong>새 버전 '+esc(offer.next)+'</strong>'+
-      '<p class="sub">'+(sharing?'팀 공유를 중지하면 적용할 수 있어.':running?'AI 분석이 끝나거나 중지한 후 적용해.':'다운로드 및 검증 완료 · 적용하면 허브가 재시작돼.')+'</p>'+
+      '<p class="sub">'+(sharing?'업데이트 뒤 기존 팀 공유가 자동으로 다시 시작돼.':running?'AI 분석이 끝나거나 중지한 후 적용해.':'다운로드 및 검증 완료 · 적용하면 허브가 재시작돼.')+'</p>'+
       '<button class="primary" onclick="reader.openUpdate()">적용하기</button></div>'
   }
   function updateControls(){
@@ -145,13 +145,10 @@ window.reader = (() => {
     modal('Workspace Hub 업데이트','<p>'+esc(lastCheck)+'</p><b>'+esc(r.file)+'</b><p>변경 파일</p><pre>'+esc((r.changed||[]).join(' · '))+'</pre>'+
       (r.modified?.length?'<p>직접 수정한 파일도 백업 후 교체돼.</p><pre>'+esc(r.modified.join(' · '))+'</pre>':'')+
       '<details><summary>배포 검증 정보</summary><small>ZIP SHA-256</small><pre>'+esc(r.digest||'')+'</pre><p>파일 일치 여부를 검사했어. 배포자 서명은 확인하지 않아.</p></details>'+
-      (sharing?'<p>팀 공유 중이야. 중지한 후 업데이트할 수 있어.</p><button class="outline" onclick="reader.stopSharingForUpdate()">팀 공유 중지 후 확인</button>':
-        '<p>업무를 먼저 저장해. 적용하면 허브가 재시작돼.</p>'+
-        (running?'<button class="outline" onclick="reader.stopAnalysis()">분석 중지</button> ':'')+
-        '<button class="primary" onclick="reader.install(this)">적용하기 · 백업 후 재시작</button>'))
-  }
-  async function stopSharingForUpdate(){
-    closeBox();await team(null);await checkUpdate(true)
+      '<p>업무를 먼저 저장해. 적용하면 허브가 재시작돼.</p>'+
+      (sharing?'<p>팀 공유는 잠시 끊긴 뒤 같은 주소에서 자동으로 다시 열려.</p>':'')+
+      (running?'<button class="outline" onclick="reader.stopAnalysis()">분석 중지</button> ':'')+
+      '<button class="primary" onclick="reader.install(this)">적용하기 · 백업 후 재시작</button>')
   }
   async function checkUpdate(manual=false,background=false){
     if(window.teamView||$('dialog').open)return;
@@ -192,7 +189,7 @@ window.reader = (() => {
   async function applyUpdate(r){
     if(typeof repos!=='undefined')await repos.saveLinks();
     const result=await input('/update',JSON.stringify({stamp:r.stamp}));
-    modal('업데이트 적용 완료','<p>새 브라우저 탭이 열리면 기존 탭은 닫아. 열리지 않으면 터미널 주소를 확인하거나 run.bat을 다시 실행해.</p><pre>'+esc(result.backup)+'</pre>')
+    modal('업데이트 적용 완료','<p>새 브라우저 탭이 열리면 기존 탭은 닫아. 열리지 않으면 run.bat을 다시 실행해.</p>'+(result.teamResume?'<p>팀 공유는 같은 주소로 자동 재연결돼.</p>':''))
   }
   async function install(button){
     if(checking)return toast('배포 확인 중이야. 끝나면 적용해.');
@@ -206,7 +203,7 @@ window.reader = (() => {
     if(!config)return '<p>설정을 읽는 중…</p>';
     const c=config;
     const input=(label,k,hint='',v=c[k]||'',type='text')=>'<label class="setting-field">'+label+'<input name="'+k+'" type="'+type+'" autocomplete="off" placeholder="'+esc(hint)+'" value="'+esc(v)+'"></label>';
-    return (c.pathWarning?'<p role="alert">'+esc(c.pathWarning)+'</p>':'')+'<form class="panel" onsubmit="event.preventDefault();reader.configure(this)"><details class="fold"><summary>로컬 연결</summary><small>2026-12-24.md 형식의 기존 메모와 새 메모는 1분마다 자동 연결돼. 업무 저장 시 본문도 팀과 공유돼.</small>'+
+    return (c.teamWarning?'<p role="alert">'+esc(c.teamWarning)+'</p>':'')+(c.pathWarning?'<p role="alert">'+esc(c.pathWarning)+'</p>':'')+'<form class="panel" onsubmit="event.preventDefault();reader.configure(this)"><details class="fold"><summary>로컬 연결</summary><small>2026-12-24.md 형식의 기존 메모와 새 메모는 1분마다 자동 연결돼. 업무 저장 시 본문도 팀과 공유돼.</small>'+
       input('ChatGPT 프로젝트 이름 · 선택','gptProject','가져올 프로젝트 이름')+
       '<small>입력하면 같은 프로젝트 이름이 적힌 작업 기록만 새로 가져와. 기존 저장본은 유지돼.</small>'+
       input('Obsidian 보관함 · 선택','vault','C:/Notes')+
@@ -224,7 +221,7 @@ window.reader = (() => {
       '<label><input style="width:auto" type="checkbox" name="localAnalysis" '+(c.localAnalysis?'checked':'')+'> 일일 메모와 연결한 메모 본문, 문서 정보도 사내 AI에 포함</label>'+
       '<p class="sub">처음에는 연결된 모든 OpenCode 대화 원문을 분석해. 이후 변경을 감지하면 추가·변경분을 분석해. 최신 커밋의 제목과 코드 변경 일부를 먼저 요약해. 업무 종합 시 연결된 GPT 작업 기록과 Git 변경 목록도 위 게이트웨이에 보내. 내 저장소와 팀 저장소는 첫 조회 때 지원하는 코드 본문을 보내고 이후에는 변경 부분과 이전 요약을 보내. 비교용 코드와 요약은 허브 자료 폴더에 저장해.</p>'+
       '<button type="button" class="outline" onclick="reader.test()">저장된 모델 연결 확인</button><p id="testStatus"></p></details><details class="fold"><summary>허브 자동 업데이트</summary><label><input type="checkbox" style="width:auto" name="windowsProxy" '+(c.windowsProxy?'checked':'')+'> Windows 프록시 인증 사용 (407)</label><p class="sub">회사에서 관리하는 Windows 프록시에서만 켜줘. 허브 업데이트와 공개 저장소 자동 조회에 현재 로그인 계정을 사용해. 별도의 비밀번호 입력은 없어. 아래에서 설정을 저장한 뒤 연결을 확인해.</p>'+
-      '<label><input type="checkbox" style="width:auto" name="autoUpdate" '+(c.autoUpdate?'checked':'')+'> GitHub에서 새 버전 다운로드 후 자동 재시작</label><p class="sub">호스트 탭에서 시작할 때, 10분마다, 전체 새로고침 때 공개 저장소 aehyemin/workspace_hub의 main ZIP을 확인해. 팀 공유 중이거나 저장하지 않은 작업이 있으면 적용을 보류해.</p>'+
+      '<label><input type="checkbox" style="width:auto" name="autoUpdate" '+(c.autoUpdate?'checked':'')+'> GitHub에서 새 버전 다운로드 후 자동 재시작</label><p class="sub">호스트 탭에서 시작할 때, 10분마다, 전체 새로고침 때 공개 저장소 aehyemin/workspace_hub의 main ZIP을 확인해. 저장하지 않은 업무가 있으면 적용을 보류해. 팀 공유 중에는 재시작 뒤 자동으로 이어져.</p>'+
       '<p class="sub">업무 변경은 먼저 저장해. 폴더 변경 시 기존 파일을 이동하지 않아.</p></details><button class="primary">연결 설정 저장 후 다시 열기</button> </form>'+
       '<details class="fold" '+(offer?.next?'open':'')+'><summary>허브 수동 업데이트'+(offer?.next?' · 새 버전 '+esc(offer.next):'')+'</summary><p>직접 다운로드가 막혀 있으면 workspace_hub-main.zip을 아래 폴더에 넣고 전체 새로고침을 눌러.</p><pre>'+esc(c.workspace+'/Updates')+'</pre><p id="updateStatus" role="status">'+esc(lastCheck)+'</p><div id="updateOffer">'+offerPanel()+'</div><button class="outline" onclick="reader.checkUpdate(true)">GitHub 연결 및 업데이트 확인</button></details>'+
       '<details class="fold" '+(c.team?'open':'')+'><summary>팀 접속</summary><p>접속한 사람은 모두 저장한 대화 요약·메모와 모든 업무를 보고 편집할 수 있어. 연결하지 않은 원본은 공유하지 않아.</p>'+
@@ -466,7 +463,7 @@ window.reader = (() => {
       if(failed)parts.push('빈 대화 또는 읽기 실패 '+failed+'개');
       if(repos.errors.size)parts.push('GitHub 조회 실패 '+repos.errors.size+'개 · 설정에서 확인');
       if(problem)parts.push(problem);
-      syncStatus(parts.join(' / ')+' · '+new Date().toLocaleTimeString('ko-KR'));
+      syncStatus(parts.join(' / '));
       const editing=document.activeElement?.matches?.('input,textarea,select,[contenteditable]')||$('dialog').open;
       if(!editing&&page!==7&&(manual||changed||git||full&&([0,3,7,8].includes(page)||page===2&&filter===2)))render();
       if(manual)toast((repos.feed().some(x=>x.fresh)?'GitHub 새 변경 · '+repos.feed().filter(x=>x.fresh).length+'곳 · 홈에서 확인':summary)+(updateIssue?' · 허브 업데이트 오류는 설정에서 확인':''))
@@ -519,13 +516,13 @@ window.reader = (() => {
     if (!active()) return;
     $('article').innerHTML = '<h1>자료</h1><p class="lead">대화 요약과 연결된 자료를 확인해.</p>'+
       sourceTabs()+'<div id="oc"></div>';
-    if (loaded) $('article .lead').textContent += ' 마지막 조회 '+loaded;
+    
     if (sessions===null && !busy && !error) load();
     else show();
   }
   return {
     analyzeCode:()=>runAnalysis(false),includeLocal:()=>!!config?.localAnalysis,gptProject:()=>config?.gptProject??window.importProject??'',watchLocal,
-    analysisHint,analysisPanel,stopAnalysis,remaining,input,setup,sync,updateIssue:()=>updateIssue,syncStatus:()=>summary,isSyncing:()=>syncing,checkUpdate,openUpdate,stopSharingForUpdate,install,panel,configure,team,protocol,probe,test,connect(){if(current&&!error&&!busy){mix.attachSession(current,messages);return runAnalysis(false)}},
+    analysisHint,analysisPanel,stopAnalysis,remaining,input,setup,sync,updateIssue:()=>updateIssue,syncStatus:()=>summary,isSyncing:()=>syncing,checkUpdate,openUpdate,install,panel,configure,team,protocol,probe,test,connect(){if(current&&!error&&!busy){mix.attachSession(current,messages);return runAnalysis(false)}},
     refresh(){
       if(window.teamView)return mix.reload();
       if(running)return toast('AI 요약 중 · 홈에서 진행 상황을 확인해.');
@@ -549,7 +546,7 @@ window.reader = (() => {
       status.textContent='OpenCode 세션 목록 확인 중…';
       try{
         const rows=await input('/sessions','');
-        status.textContent=config.project+' · 세션 '+rows.length+'개. '+(rows.length?'자료에서 다시 읽기를 눌러.':'같은 폴더에서 opencode session list --format json 결과를 확인해.');
+        status.textContent='세션 '+rows.length+'개. '+(rows.length?'자료에서 다시 읽기를 눌러.':'같은 폴더에서 opencode session list --format json 결과를 확인해.');
       }catch(e){status.textContent=e.message}
       finally{button.disabled=false}
     },

@@ -421,14 +421,3 @@ class DialogueAndContextTests(TestCase):
             self.assertEqual(local_hub.state(root)["data"]["groups"][0]["items"][0]["text"],"private transcript")
             self.assertEqual(local_hub.state(root)["data"]["groups"][0]["memo"],"edited")
 
-    def test_context_search_uses_summaries_and_sources(self):
-        data=dict(hostName="나",personReports=[dict(name="팀원",text="증분 적재 키 선정",time=7)],
-                  groups=[dict(name="업무",items=[dict(type="OpenCode",title="페이징",text="private transcript",insight=dict(goal="LIMS 페이지 조회"))])])
-        result=local_hub.context_sources(data,"증분 적재 키 선정")
-        self.assertEqual(result[0]["person"],"팀원")
-        self.assertNotIn("private transcript",json.dumps(result))
-        config=dict(url="https://example.invalid/v1",model="demo")
-        with mock.patch("local_hub.ask",return_value=dict(answer="- 증분 적재 키 선정 [1]")) as ask:
-            reply=local_hub.context_question(data,"증분 적재",config)
-        self.assertEqual(reply["sources"][0]["id"],1)
-        self.assertNotIn("private transcript",ask.call_args.args[1])

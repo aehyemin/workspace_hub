@@ -170,6 +170,23 @@ class Sharing(TestCase):
         connections.team(self.server,{"stop":True},hub.Handler)
         self.assertIsNone(self.server.team)
 
+    def test_update_team_resume(self):
+        real=connections.Shared
+        with mock.patch("connections.Shared",side_effect=lambda addr,h:real(("127.0.0.1",0),h)):
+            old=connections.team(self.server,dict(ip="10.0.0.20",port=8443,protocol="http",minutes=30,acknowledge=True),hub.Handler)
+            snapshot=connections.capture_team(self.server)
+            self.addCleanup(connections.stop_team,self.server)
+            connections.stop_team(self.server)
+            self.assertTrue(connections.resume_team(self.server,snapshot,hub.Handler))
+            t=self.server.team
+            self.assertEqual(t.origin,old["team"])
+            self.assertEqual(t.until,old["until"])
+            self.assertEqual(t.key,snapshot["key"])
+            self.assertEqual(t.peers,{connections.ipaddress.IPv4Network("10.0.0.0/24")})
+            connections.stop_team(self.server)
+            self.assertFalse(connections.resume_team(self.server,dict(snapshot,until=1),hub.Handler))
+            self.assertIsNone(self.server.team)
+
     def test_memory(self):
         result=local_hub.state(self.state,self.payload())
         folder=Path(result["handoffs"]["1"]["path"])
@@ -216,6 +233,14 @@ class Sharing(TestCase):
         t=self.server.team
         self.assertFalse(t.verify_request(None,("10.0.0.3",1234)))
         self.assertTrue(t.verify_request(None,("10.0.0.2",1234)))
+        snapshot=connections.capture_team(self.server)
+        connections.stop_team(self.server)
+        with mock.patch("connections.Shared",side_effect=lambda addr,h:shared(("127.0.0.1",0),h)):
+            self.assertTrue(connections.resume_team(self.server,snapshot,hub.Handler))
+        t=self.server.team
+        self.assertEqual(t.password,info["password"])
+        self.assertEqual(t.key,snapshot["key"])
+        self.assertEqual(t.peers,{connections.ipaddress.IPv4Network("10.0.0.2/32")})
         t.peers={connections.ipaddress.IPv4Network("127.0.0.1/32")}
         def call(url,auth=True,body=b""):
             conn=http.client.HTTPSConnection("127.0.0.1",t.server_port,timeout=4,context=ssl.create_default_context(cafile=str(cert)))
