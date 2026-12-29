@@ -460,3 +460,47 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert.equal(m.autoWork().length,0);
  console.log('Obsidian daily auto-import, edits, repeated headings and exclusions OK');
 })();
+
+// The most recent commit wins even if the host scanned another repository later.
+(async()=>{
+ const nodes={},get=s=>nodes[s]??={innerHTML:'',style:{},addEventListener(){},classList:{remove(){}}};
+ const kinds=[];
+ let enabled=true;
+ const ui={document:{querySelector:get,addEventListener(){}},scrollTo(){},setTimeout(){},clearTimeout(){},
+   fetch:async(url,opts)=>({ok:true,json:async()=>{
+     if(url==='/settings')return {autoAnalysis:enabled};
+     if(url==='/desktop-sessions')return [];
+     if(url==='/local')return {files:[],model:{}};
+     if(url==='/public-repos'){
+       if(!opts.body)return ['owner/recent@main','owner/old@main'];
+       const recent=JSON.parse(opts.body).repo==='owner/recent';
+       return {files:{'run.sql':'v2'},commit:(recent?'a':'b').repeat(40),subject:recent?'Recent':'Old',
+         committedAt:Date.parse(recent?'2026-12-29T08:00:00Z':'2026-12-28T08:00:00Z')};
+     }
+     if(url==='/auto-analysis'){
+       const p=JSON.parse(opts.body);kinds.push(p.kind);
+       return {done:true,job:'test',processed:p.entries.length,total:p.entries.length,cached:0,results:p.entries.map((e,index)=>({index,
+         answer:p.kind==='commit_summary'?{text:e.repo+'의 커밋 내용',basis:'코드 변경 일부'}:'상태 확인 결과'}))};
+     }
+     throw Error(url)
+   }})};
+ ui.window=ui;vm.createContext(ui);
+ const ev=s=>vm.runInContext(s,ui);
+ ev(fs.readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0]);
+ ev(fs.readFileSync('reader.js','utf8').split('// Start on the dashboard')[0]);
+ const r=ev('repos');
+ for(const name of ['recent','old'])r.data.push({repo:'owner/'+name,branch:'main',who:'팀 저장소',person:name,files:new Map([['run.sql','v1']])});
+ await ui.reader.setup();await ui.reader.sync(true,true);
+ assert.equal(kinds[0],'commit_summary');
+ assert.equal(kinds.at(-1),'person_summary');
+ assert.equal(r.commitJobs().length,0);
+ r.data[1].history[0].time=Date.now()+60000;
+ r.markRead(0);
+ assert.equal(r.feed()[0].r.repo,'owner/recent');
+ const html=r.updatesPanel(false);
+ assert(html.indexOf('owner/recent의 커밋 내용')<html.indexOf('owner/old의 커밋 내용'));
+ assert(html.includes('커밋 AI 요약'));
+ enabled=false;await ui.reader.setup();
+ assert(ui.reader.analysisHint('person_summary').includes('자동 분석을 켜고'));
+ console.log('Commit ordering, summaries and setup guidance OK');
+})();

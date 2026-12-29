@@ -201,7 +201,7 @@ window.reader = (() => {
       input('사내 CA 인증서 경로 · 선택','ca')+
       '<label><input type="checkbox" name="autoAnalysis" '+(c.autoAnalysis?'checked':'')+'> 사내 모델로 대화와 저장소 코드 자동 분석</label>'+
       '<label><input style="width:auto" type="checkbox" name="localAnalysis" '+(c.localAnalysis?'checked':'')+'> 일일 메모와 연결한 메모 본문, 문서 정보도 사내 AI에 포함</label>'+
-      '<p class="sub">처음에는 연결된 모든 OpenCode 대화 원문을 분석해. 이후 변경을 감지하면 추가·변경분을 분석해. 업무 종합 시 연결된 GPT 작업 기록과 Git 변경 목록도 위 게이트웨이에 보내. 내 저장소와 팀 저장소는 첫 조회 때 지원하는 코드 본문을 보내고 이후에는 변경 부분과 이전 요약을 보내. 비교용 코드와 요약은 허브 자료 폴더에 저장해.</p>'+
+      '<p class="sub">처음에는 연결된 모든 OpenCode 대화 원문을 분석해. 이후 변경을 감지하면 추가·변경분을 분석해. 최신 커밋의 제목과 코드 변경 일부를 먼저 요약해. 업무 종합 시 연결된 GPT 작업 기록과 Git 변경 목록도 위 게이트웨이에 보내. 내 저장소와 팀 저장소는 첫 조회 때 지원하는 코드 본문을 보내고 이후에는 변경 부분과 이전 요약을 보내. 비교용 코드와 요약은 허브 자료 폴더에 저장해.</p>'+
       '<button type="button" class="outline" onclick="reader.test()">저장된 모델 연결 확인</button><p id="testStatus"></p></details><details class="fold"><summary>허브 자동 업데이트</summary><label><input type="checkbox" style="width:auto" name="windowsProxy" '+(c.windowsProxy?'checked':'')+'> Windows 프록시 인증 사용 (407)</label><p class="sub">회사에서 관리하는 Windows 프록시에서만 켜줘. 허브 업데이트와 공개 저장소 자동 조회에 현재 로그인 계정을 사용해. 별도의 비밀번호 입력은 없어. 아래에서 설정을 저장한 뒤 연결을 확인해.</p>'+
       '<label><input type="checkbox" style="width:auto" name="autoUpdate" '+(c.autoUpdate?'checked':'')+'> GitHub에서 새 버전 다운로드 후 자동 재시작</label><p class="sub">호스트 탭에서 시작할 때, 10분마다, 전체 새로고침 때 공개 저장소 aehyemin/workspace_hub의 main ZIP을 확인해. 팀 공유 중이거나 저장하지 않은 작업이 있으면 적용을 보류해.</p>'+
       '<p class="sub">업무 변경은 먼저 저장해. 폴더 변경 시 기존 파일을 이동하지 않아.</p></details><button class="primary">연결 설정 저장 후 다시 열기</button> </form>'+
@@ -282,6 +282,25 @@ window.reader = (() => {
     catch(e){label.textContent=e.message}
   }
   let running=false,jobKey='',stopRequested=false,modelStatus='';
+  const issues=new Map();
+  let phase='',lastProblem='';
+  function analysisHint(kind,who){
+    if(window.teamView)return '호스트에서 분석한 뒤 업무 저장을 누르면 여기에 보여.';
+    if(!config)return '분석 설정 확인 중…';
+    if(!config.autoAnalysis)return '설정 → 사내 게이트웨이에서 자동 분석을 켜고 전체 새로고침해.';
+    if(issues.has(kind))return issues.get(kind);
+    if(stopRequested)return '분석을 중지했어. 전체 새로고침으로 이어서 처리해.';
+    if(running)return phase===kind?'사내 AI가 요약 중이야.':kind==='person_summary'?'저장소와 대화를 분석한 뒤 사람별 요약을 시작해.':'저장소 확인 중이야.';
+    if(lastProblem)return lastProblem;
+    if(kind==='person_summary'){
+      const list=repos.data.filter(r=>assignee(r)===who);
+      if(list.some(r=>repos.errors.has(r.repo+'@'+r.branch)))return '저장소를 읽지 못했어. 업데이트에서 연결 오류를 확인해.';
+      if(list.length&&list.every(r=>!r.files&&!r.timedCommit))return '업데이트에서 자동 조회를 켜거나 저장소 ZIP을 가져와.';
+      if(list.length&&list.every(r=>!r.codeCurrent&&!r.subject&&!r.history?.length))return '저장소 코드를 다시 불러와야 해. 전체 새로고침하거나 최신 ZIP을 선택해.';
+      return '사람별 요약에 쓸 분석 결과가 없어. 전체 새로고침 후 분석 상태를 확인해.'
+    }
+    return '전체 새로고침으로 커밋 요약을 다시 시도해.'
+  }
   function showModelStatus(message){
     modelStatus=message;
     const node=$('#analysisStatus');
@@ -307,14 +326,18 @@ window.reader = (() => {
   }
   async function runAnalysis(restore){
     if(running||window.teamView||!config?.autoAnalysis)return;
-    running=true;stopRequested=false;
+    running=true;stopRequested=false;issues.clear();lastProblem='';
     const report=[];
     try{
-      for(const kind of ['team_code','session_summary','work_summary','person_summary']){
+      for(const kind of ['commit_summary','team_code','session_summary','work_summary','person_summary']){
         const sessions=kind==='session_summary';
-        const entries=kind==='person_summary'?mix.personJobs():kind==='team_code'?repos.codeJobs():sessions?mix.autoSessions():mix.autoWork();
-        if(!entries.length)continue;
-        const label=kind==='person_summary'?'사람별 진행 상황':kind==='team_code'?'저장소 코드 분석':sessions?'1단계 대화 요약':'2단계 업무 요약';
+        const entries=kind==='commit_summary'?repos.commitJobs():kind==='person_summary'?mix.personJobs():kind==='team_code'?repos.codeJobs():sessions?mix.autoSessions():mix.autoWork();
+        if(!entries.length){
+          if(kind==='person_summary')mix.applyPeople([],[]);
+          continue
+        }
+        phase=kind;
+        const label=kind==='commit_summary'?'커밋 요약':kind==='person_summary'?'사람별 진행 상황':kind==='team_code'?'저장소 코드 분석':sessions?'1단계 대화 요약':'2단계 업무 요약';
         const start=Date.now();
         showModelStatus((restore?'이전 분석 확인 중':'AI 요약 중')+' · '+label+' '+entries.length+'건');
         const payload={kind,restore,entries,areas:[],existing:[]};
@@ -330,17 +353,23 @@ window.reader = (() => {
         if(kind==='person_summary')mix.applyPeople(entries,state.results);
         else for(const result of state.results){
           const entry=entries[result.index];
-          if(kind==='team_code')repos.applyCode(entry,result.answer);
+          if(kind==='commit_summary')repos.applyCommit(entry,result.answer);
+          else if(kind==='team_code')repos.applyCode(entry,result.answer);
           else if(sessions)mix.applySession(entry,result.answer);
           else mix.applyWork(entry,result.answer,plan);
         }
+        if(state.failed||state.waiting){
+          const msg=state.failed?label+' 실패 · '+(state.error||'모델 연결을 확인해.'):'갱신 대기 중 · 전체 새로고침해.';
+          issues.set(kind,msg);lastProblem=msg
+        }
+        if((kind==='commit_summary'||kind==='team_code')&&[0,3].includes(page)&&!$('dialog').open&&!document.activeElement?.matches?.('input,textarea,select'))render();
         report.push(label+' '+(state.results.length-state.cached)+'건 분석 · '+state.cached+'건 재사용'+
           (state.waiting?' · '+state.waiting+'건 갱신 대기':'')+(state.failed?' · '+state.failed+'건 실패 · '+state.error:''));
         if(state.stopped||stopRequested){report.push('중지됨');break}
         if(state.processed<state.total){report.push('남은 기록은 다음 전체 새로고침에서 재시도');break}
       }
       showModelStatus((!stopRequested&&report.length&&!report.some(s=>/실패|중지|재시도|대기/.test(s))?'완료 · ':'')+(report.join(' / ')||'분석 대상 없음'));
-    }catch(e){showModelStatus('자동 분석 중단 · '+e.message+' · 전체 새로고침으로 이어서 진행해.')}
+    }catch(e){lastProblem='분석 중단 · '+e.message;issues.set(phase,lastProblem);showModelStatus('자동 분석 중단 · '+e.message+' · 전체 새로고침으로 이어서 진행해.')}
     finally{
       running=false;jobKey='';showModelStatus(modelStatus);
       if([0,3,8].includes(page)||page>=11||page===2&&[2,6].includes(filter)){
@@ -411,7 +440,7 @@ window.reader = (() => {
       if(manual)toast((repos.feed().some(x=>x.fresh)?'GitHub 새 변경 · '+repos.feed().filter(x=>x.fresh).length+'곳 · 홈에서 확인':summary)+(updateIssue?' · 허브 업데이트 오류는 설정에서 확인':''))
     }catch(e){syncStatus('자동 연결 확인 필요 · '+e.message)}
     finally{syncing=false}
-    if(config?.autoAnalysis&&(manual||!stopRequested&&(opening||changed||git||full&&repos.codeJobs().length||local&&config.localAnalysis))){
+    if(config?.autoAnalysis&&(manual||!stopRequested&&(opening||changed||git||full&&(repos.commitJobs().length||repos.codeJobs().length)||local&&config.localAnalysis))){
       await runAnalysis(false)
     }
   }
@@ -461,7 +490,7 @@ window.reader = (() => {
   }
   return {
     analyzeCode:()=>runAnalysis(false),includeLocal:()=>!!config?.localAnalysis,gptProject:()=>config?.gptProject??window.importProject??'',watchLocal,
-    analysisPanel,stopAnalysis,remaining,input,setup,sync,updateIssue:()=>updateIssue,syncStatus:()=>summary,isSyncing:()=>syncing,checkUpdate,install,panel,configure,team,protocol,probe,test,connect(){if(current&&!error&&!busy)mix.attachSession(current,messages)},
+    analysisHint,analysisPanel,stopAnalysis,remaining,input,setup,sync,updateIssue:()=>updateIssue,syncStatus:()=>summary,isSyncing:()=>syncing,checkUpdate,install,panel,configure,team,protocol,probe,test,connect(){if(current&&!error&&!busy)mix.attachSession(current,messages)},
     refresh(){
       if(window.teamView)return mix.reload();
       if(running)return toast('AI 요약 중 · 홈에서 진행 상황을 확인해.');

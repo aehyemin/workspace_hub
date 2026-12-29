@@ -284,10 +284,11 @@ class AnalysisJob:
         self.config=dict(server.config)
         self.stop=threading.Event()
         self.key=secrets.token_hex(16)
+        self.server=server
         self.kind=payload.get("kind")
         self.scope=(getattr(server,"gpt_project",""),getattr(server,"local_analysis",False))
         self.entries=payload.get("entries")
-        if self.kind not in ("session_summary","work_summary","team_code","person_summary") or not isinstance(self.entries,list):
+        if self.kind not in ("session_summary","work_summary","team_code","person_summary","commit_summary") or not isinstance(self.entries,list):
             raise ReaderError("분석 대상을 확인해.")
         self.areas=payload.get("areas",[])
         self.existing=payload.get("existing",[])
@@ -313,6 +314,36 @@ class AnalysisJob:
         self.progress=f"{start+1}~{end} / {total} 구간"
 
     def one(self,entry):
+        if self.kind=="commit_summary":
+            repo,branch,sha,folder=(entry[k] for k in ("repo","branch","commit","folder"))
+            key=repo+"@"+branch
+            if key not in public_repos(self.server):
+                raise local_hub.AnalysisPending()
+            meta=self.server.__dict__.get("commit_cache",{}).get((repo,sha,None),(0,{}))[1]
+            if not meta:
+                meta=self.server.__dict__.get("branch_evidence",{}).get((key,sha),{})
+            if not meta:
+                raise local_hub.AnalysisPending()
+            cache=self.server.__dict__.setdefault("patches",{})
+            ident=(repo,sha,folder)
+            if ident not in cache:
+                try:
+                    files=updater.commit_files(repo,sha,self.server.windows_proxy,folder)
+                    if len(cache)>=64:
+                        cache.pop(next(iter(cache)))
+                    cache[ident]=files
+                except (ValueError,KeyError,TypeError,OSError,AttributeError):
+                    files=[]
+            else:
+                files=cache[ident]
+            basis="코드 변경 일부" if any(f.get("excerpt") for f in files) else "변경 파일과 제목" if files else "커밋 제목만"
+            content=[json.dumps(dict(repo=repo,folder=folder,subject=meta["subject"],basis=basis),ensure_ascii=False)]
+            content.extend(json.dumps(f,ensure_ascii=False) for f in files)
+            units=[v[i:i+5000] for v in content for i in range(0,len(v),5000)]
+            answer,cached=local_hub.analyze_cached(self.root,self.config,self.kind,[*ident,local_hub._digest(content)],units,
+                {"commit":sha},self.stop,self.advance,self.restore)
+            self.cached+=int(cached)
+            return {"text":answer,"basis":basis}
         if self.kind=="team_code":
             answer,cached=local_hub.analyze_team(self.root,self.config,entry,self.stop,self.advance)
             self.cached+=int(cached)
@@ -544,6 +575,10 @@ class Handler(BaseHTTPRequestHandler):
                             rows=latest or updater.public_commit(self.server,name,"",branch)
                             if not rows:
                                 raise ReaderError("ZIP 64MB 초과 · 커밋 조회도 실패했어. GitHub에서 브랜치를 확인해.") from None
+                            evidence=self.server.__dict__.setdefault("branch_evidence",{})
+                            if len(evidence)>=128:
+                                evidence.pop(next(iter(evidence)))
+                            evidence[key,rows["commit"]]=dict(rows)
                             limited[key]=rows["commit"]
                             rows["limited"]=True
                         else:

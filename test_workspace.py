@@ -326,3 +326,35 @@ class TeamCodeTests(TestCase):
             result=post("/auto-analysis",dict(job=result["job"]))
         self.assertEqual(result["results"][0]["answer"]["count"],1)
         self.assertNotIn("SELECT",json.dumps(result))
+
+
+class CommitTests(TestCase):
+    def test_verified_commit_summary(self):
+        with TemporaryDirectory() as d,hub.make_server(Path(d)) as server:
+            server.workspace=Path(d)
+            server.config.update(url="https://internal.example/v1/chat/completions",model="test")
+            server.windows_proxy=True
+            sha='a'*40
+            entry=dict(repo="owner/demo",branch="main",folder="src",commit=sha)
+            def job():
+                j=hub.AnalysisJob(server,dict(kind="commit_summary",entries=[entry]))
+                j.run()
+                return j.status()
+            self.assertEqual(job()["waiting"],1)
+            hub.public_repos(server,"owner/demo@main",True)
+            self.assertEqual(job()["waiting"],1)
+            server.commit_cache={("owner/demo",sha,None):(0,dict(subject="Update"))}
+            obj=dict(sha=sha,files=[dict(filename="src/demo.sql",patch="+SELECT 2\n+password='unsafe'"),
+                                   dict(filename="other/main.py",patch="unrelated")])
+            with mock.patch("updater.windows_download",return_value=json.dumps(obj).encode()) as get, mock.patch("local_hub.ask",return_value={"answer":"조회 조건 변경"}) as ask:
+                result=job()
+                self.assertEqual(result["results"][0]["answer"]["basis"],"코드 변경 일부")
+                self.assertIn("+SELECT 2",ask.call_args.args[1])
+                for forbidden in ("unsafe","unrelated"):
+                    self.assertNotIn(forbidden,ask.call_args.args[1])
+                self.assertEqual(job()["cached"],1)
+                self.assertEqual(ask.call_count,1)
+                get.assert_called_once_with("https://api.github.com/repos/owner/demo/commits/"+sha)
+                server.patches.clear()
+                get.side_effect=TimeoutError()
+                self.assertEqual(job()["results"][0]["answer"]["basis"],"커밋 제목만")

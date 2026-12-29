@@ -465,3 +465,42 @@ if __name__=="__main__":
     result={"repository":"aehyemin/workspace_hub","build":build,
             "sha256":{n:sha((app/n).read_bytes()) for n in FILES}}
     (app/META).write_bytes((json.dumps(result,indent=2)+"\n").encode())
+
+
+def commit_files(repo,sha,proxy,folder):
+    """Return bounded, filtered evidence for one public revision, never a branch diff."""
+    import notes
+    repo_url(repo,"main")
+    if not re.fullmatch(r"[a-fA-F0-9]{40}",sha):
+        raise ValueError("commit")
+    url="https://api.github.com/repos/"+repo+"/commits/"+sha
+    if proxy:
+        raw=windows_download(url)
+    else:
+        request=urllib.request.Request(url,headers={"User-Agent":"WorkspaceHub"})
+        with urllib.request.build_opener(NoRedirect()).open(request,timeout=7) as response:
+            raw=response.read(2*1024*1024+1)
+    obj=json.loads(raw)
+    if obj["sha"].lower()!=sha.lower():
+        raise ValueError("commit")
+    files=[]
+    budget=18000
+    for item in obj.get("files",[]):
+        path=item["filename"]
+        if folder and not path.startswith(folder+"/"):
+            continue
+        parts=path.lower().split("/")
+        name=parts[-1]
+        if len(path)>500 or notes._PRIVATE.search(path) or any(k.startswith(".") or k in notes._SKIP for k in parts):
+            continue
+        record={"path":path,"status":item.get("status","")}
+        patch=item.get("patch") or ""
+        if (budget and patch and "PRIVATE KEY-----" not in patch and not name.endswith((".min.js",".min.css"))
+                and (name.rsplit(".",1)[-1] in notes._CODE or name in ("dockerfile","makefile"))):
+            safe="\n".join("[보안 정보 제외]" if notes._PRIVATE.search(line) else line for line in patch.splitlines())
+            record["excerpt"]=safe[:min(6000,budget)]
+            budget-=len(record["excerpt"])
+        files.append(record)
+        if len(files)>=40:
+            break
+    return files
