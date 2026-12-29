@@ -1,33 +1,25 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-029",
+  "task_id": "HUB-030",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "65cf10d72247fefb075ce2f52f2279f56e911366",
-  "code_modified_at": "2026-12-29T05:00:28Z",
-  "title": "사람별 업무 현황과 대화 요약, 업무 질문",
-  "request": "핵심 진행 상황을 우선 표시하고 질문과 답변 요약, 저장된 업무 맥락 검색 채팅 제공",
+  "source_commit": "7b335950c383d67b8c37aa09d9323b61d37ff3fe",
+  "code_modified_at": "2026-12-29T05:04:09Z",
+  "title": "한글 글꼴과 읽기 간격 개선",
+  "request": "나눔고딕 또는 Apple SD Gothic Neo 계열로 화면 가독성 개선",
   "completed": [
-    "사람별 현재 업무와 핵심 조치 우선 표시, 상세 기록 접기",
-    "OpenCode 질문별 답변 요약 및 변경분 캐시",
-    "ChatGPT 작업 기록의 요청과 답변 요약 표시",
-    "팀 공유 응답에서 OpenCode 원문 제거 및 호스트 원본 보존",
-    "저장된 요약의 키워드·유사 문자열 검색과 사내 AI 업무 질문"
+    "설치된 나눔고딕과 Apple SD Gothic Neo를 우선하는 로컬 글꼴 목록",
+    "제목, 입력창, 업무 요약, 숫자와 메타데이터 간격 정리",
+    "외부 폰트 서버 사용하지 않음"
   ],
   "verified": [
     "Python 테스트 46개",
-    "Node 화면, 대화 요약, 저장소 복원 및 업무 질문 테스트"
+    "Node 화면 테스트"
   ],
   "pending": [
-    "실제 사내 게이트웨이 응답과 회사 PC 화면 확인",
-    "기존 OpenCode 질문·답변 최초 요약"
+    "회사 PC에 설치된 글꼴과 실제 화면 확인"
   ],
   "sha256": {
-    "index.html": "62138aba714e5b5f08fb5f4dca6fc047b7920428f966f9b1b9c21d9a322e7db5",
-    "local_hub.py": "1805abc908e06279cd02572cc00c027e187caeced6989782eefd97c73fee4dbe",
-    "hub.py": "3c3a3f5d2416b0a02058e18fe86dca0df6a3fe72741ef148e85eebae340d6b3e",
-    "reader.js": "193434787a2df09e844632ac6164cbc35557b194e58bce0b6864f88cc413c453",
-    "index.md": "f405abe9dba94463cbe7756b2751d31aed3d6d8974a393343b30e73272ef2d6f",
-    "test_ui.cjs": "217f49509d0f31b8b2495b853b6620e870466a8520afb249f0613d7f4c1bd7c3",
-    "test_workspace.py": "94c068780a71f727b1d3b42a577600f5dfa0a537a51d3220323b03af63033c77"
+    "index.html": "a48ccefd885854c5fcfe168379bc7d5d1615302e4f21080a234a6ac6553569b8",
+    "index.md": "9d82c9e183ee1934611dadf81f43469883ac745a1e6dac8f61e595b348c201ef"
   }
 }
