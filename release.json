@@ -1,24 +1,24 @@
 {
   "repository": "aehyemin/workspace_hub",
-  "build": 2026122914,
+  "build": 2026122915,
   "sha256": {
-    "index.html": "defd680a29a663dd2598e02c1fae6684fbb96a7b3af8c002597b3cf293d50219",
+    "index.html": "ffbc9eecaf697fbd8374d487afdc9fef323544c04ad12bf4e5cd158d5df8e959",
     "reader.js": "070594c933547844e2337bd12c4bb2c4ebdcf45b7483c5f98917b1edf8194e1d",
     "hub.py": "9f5703a34b0fa368bd44a8f9bbe213bdcf92524a9215b0b09de3aca7775ee98b",
     "handoff.py": "0268afbf25d86252e9a3ae4cf46b3c6ac542cd32ea2f72a6fbddc39fbc5282ff",
-    "local_hub.py": "26946b7bac4d6235361b77fff4162687bcf0c2151caa206000719ae0f11c5375",
+    "local_hub.py": "12399742f81dc815614245ddc7d7991ca0a4a83d942faeb117f995e8d73a7ce4",
     "notes.py": "cb4507e56c48126769de8e5b0188c5aaf800934514cc1fcf7ed3eb4f551a6d3c",
     "connections.py": "c4553a27495c8c6874a8ad890527bd59689fa98ad2122e1830167810bb414cf9",
     "key_store.py": "cd3f45ea07a73738defc70345d3eca275919c5da35d38bbfabf51cc57d3a2113",
     "updater.py": "07f724666a46d3509f81b9dbbcfd00d21a3cfcd38c845706f9f041d9d04e71b6",
     "run.bat": "75a1bb20877cd91a96b6d165bb4f4d78b3626f19a51cb2f65ec5000867048c82",
-    "index.md": "b1a2d96b4c4ef15ff5ec92fa2133a3196fee56db97c3c215b8080348b42edaf4",
+    "index.md": "ef227cdd1450eb4c329d90491575d692aeb5f5763955894b64365c2b44b559bd",
     "test_hub.py": "cf7924398b4fa8ca299701ba6b0bfb7429c5100f12d15298c15b0fcd3cea9269",
     "test_sharing.py": "1bab73fa8406ef0e7fdc903028537fd1f49d866bb89bb754aeba555fe08d8a61",
     "test_workspace.py": "6c1d29378338d932a6114a13bf922f7200514c9105a491f86743d2d2a1de7eb6",
-    "test_ui.cjs": "319cdb6ef53152498999b81b2f53276cc1104258ebc0659a793fb15483dce7b0",
+    "test_ui.cjs": "430d0af4e072187295f0fef76838c633409cb44d4f7753584b845dd4d26b8be9",
     "test_update.py": "09b3f83d1550ffc02d18f2aca98d84e4c777140eff9dc5f32a13d85fbccaf6d3",
     ".agent/index.md": "10a59fe598e19bdc30db184a67d1a9f38c41eeda1388218ce8ccf8e474b15846",
-    ".agent/review.json": "3b0e70059a34b0c509633effb34edd070070f42b0eb2e3806c30a2b481a3cc04"
+    ".agent/review.json": "6c4e712cefe7c178eb22c43c8eae86f0affb1beff8d33f11277b6bfaf890c9df"
   }
 }

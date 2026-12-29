@@ -1,33 +1,27 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-032",
+  "task_id": "HUB-033",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "41888c0f09d0617ea2c50891a399a4e1ba1afe0a",
-  "code_modified_at": "2026-12-29T05:18:40Z",
-  "title": "팀 공유 자동 재연결과 핵심 업무 현황",
-  "request": "업데이트 뒤 팀 공유 자동 재개, 업무 질문 제거, 자료 경로 및 조회 시각 숨기기, 진행 상황 짧게 요약",
+  "source_commit": "7afdf4d773554a13f333c4f3e6afc8286f4e436d",
+  "code_modified_at": "2026-12-29T05:40:54Z",
+  "title": "요약 문장 전체 표시",
+  "request": "진행 상황의 말줄임표를 없애고 한 문장이 끝까지 보이게 수정",
   "completed": [
-    "업데이트 직후 기존 공유 범위, 주소, 유효기간 복원",
-    "업무 질문 및 호출 경로 제거",
-    "로컬 경로와 허브 조회 시각 표시 제거",
-    "핵심 업무 변화 + 항목형 요약과 기존 분석 재사용"
+    "진행 상황, 커밋, 대화 요약 항목의 글자 자르기 제거",
+    "문장 완결형 AI 요약 지침 적용",
+    "기존 캐시 요약 그대로 표시"
   ],
   "verified": [
-    "Python 및 Node 회귀 테스트",
-    "팀 공유 재연결과 배포 ZIP 검증"
+    "Python 테스트 46개",
+    "긴 문장 전체 표시 및 말줄임표 제거 UI 회귀 테스트"
   ],
   "pending": [
-    "실제 회사 Windows 재시작 및 사내 모델 출력 확인"
+    "회사 PC에서 배포 적용 및 표시 확인"
   ],
   "sha256": {
-    "connections.py": "c4553a27495c8c6874a8ad890527bd59689fa98ad2122e1830167810bb414cf9",
-    "hub.py": "9f5703a34b0fa368bd44a8f9bbe213bdcf92524a9215b0b09de3aca7775ee98b",
-    "local_hub.py": "26946b7bac4d6235361b77fff4162687bcf0c2151caa206000719ae0f11c5375",
-    "reader.js": "070594c933547844e2337bd12c4bb2c4ebdcf45b7483c5f98917b1edf8194e1d",
-    "index.html": "defd680a29a663dd2598e02c1fae6684fbb96a7b3af8c002597b3cf293d50219",
-    "index.md": "b1a2d96b4c4ef15ff5ec92fa2133a3196fee56db97c3c215b8080348b42edaf4",
-    "test_sharing.py": "1bab73fa8406ef0e7fdc903028537fd1f49d866bb89bb754aeba555fe08d8a61",
-    "test_ui.cjs": "319cdb6ef53152498999b81b2f53276cc1104258ebc0659a793fb15483dce7b0",
-    "test_workspace.py": "6c1d29378338d932a6114a13bf922f7200514c9105a491f86743d2d2a1de7eb6"
+    "index.html": "ffbc9eecaf697fbd8374d487afdc9fef323544c04ad12bf4e5cd158d5df8e959",
+    "local_hub.py": "12399742f81dc815614245ddc7d7991ca0a4a83d942faeb117f995e8d73a7ce4",
+    "test_ui.cjs": "430d0af4e072187295f0fef76838c633409cb44d4f7753584b845dd4d26b8be9",
+    "index.md": "ef227cdd1450eb4c329d90491575d692aeb5f5763955894b64365c2b44b559bd"
   }
 }
