@@ -1,33 +1,27 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-027",
+  "task_id": "HUB-028",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "ceb1980c33ffd224ab9d214075094c109c595bb9",
-  "code_modified_at": "2026-12-29T04:41:24Z",
-  "title": "게이트웨이 연결, 저장소 설정 복원과 커밋 요약",
-  "request": "게이트웨이 404와 업데이트 시 저장소 등록 정보 유실 개선, 홈 커밋 요약 간결화",
+  "source_commit": "12b1019de915120dbf16e4e59ab9fbb2484f81e7",
+  "code_modified_at": "2026-12-29T04:45:42Z",
+  "title": "핵심 업무 요약의 가독성 개선",
+  "request": "요약을 짧은 항목형으로 작성하고 업데이트 화면의 대화 원문과 대화별 목록 제거",
   "completed": [
-    "/v1 주소의 Chat Completions 경로 자동 보완",
-    "게이트웨이 응답 진단 개선",
-    "저장소 등록 정보 즉시 저장 및 재시작 복원",
-    "홈 커밋 요약 1~2문장, 긴 요약 및 변경 상세 접기"
+    "커밋 요약과 사람별 진행 상황을 짧은 항목형으로 표시",
+    "기존 저장 요약 재사용 및 긴 내용 접기",
+    "업데이트에는 GitHub 변경과 통합 업무 요약만 표시"
   ],
   "verified": [
     "Python 테스트 43개",
-    "Node 화면 및 저장소 복원 테스트"
+    "Node 요약 항목, 업데이트 화면 및 기존 기능 테스트"
   ],
   "pending": [
-    "실제 사내 게이트웨이 응답 확인"
+    "실제 사내 모델 요약 출력 확인"
   ],
   "sha256": {
-    "index.html": "8e81731d0b8a4e22c2dc784fa518b3b7a1b4e12f07fc9146957556f0d64001d7",
-    "reader.js": "cdb65e71ba037e82ce72e58080451fd888a096dd4472c3bc971e0a40ec08a08a",
-    "hub.py": "11f8fccd63dce8c3a482c26e8948214655354bb75949ac5d05ee395dbf866600",
-    "local_hub.py": "d91f0b8aa5655f45b5e27c72e0ec13db5412fbe08b81871f4dd85030fde4c2ab",
-    "connections.py": "6c7053c69e16cb9c53a738516c61db9f3ae287c13c6cd8df364d6c7e1f7e418d",
-    "index.md": "b4b201fc5a7192abb4261d508cc0e422168986b9383ed041273915c4c9948078",
-    "test_sharing.py": "f7d314b1b7c262772a7e0e5ba51341e6043f8d33dc373608e774d522a734fe5c",
-    "test_workspace.py": "8d8792de39e11c99a809c7d1c35351bfd0a075175f5f6158825485c7b51631f2",
-    "test_ui.cjs": "a0e78d3c1421272aa35318a9df201d8feea81ec4e8da73e4a8ad3443925e143d"
+    "index.html": "bb7dc19135a469cc6da22889bc9b629f34258fff97d1a799513acb65d15ae4b4",
+    "local_hub.py": "2684fba278136037eeb04183b8d18d48eacbcc199f0c5683a5c6d454756ef869",
+    "index.md": "266b6e088eb58013fa7e33cdcd229bf0c2920662db14a578674ff51dd90bdcf0",
+    "test_ui.cjs": "d0612c68ffbd93f2b2e6dc9d31f3e8c10e72b09f2b2b877184ddc3b722048e47"
   }
 }
