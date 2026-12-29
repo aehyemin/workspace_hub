@@ -1,25 +1,26 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-030",
+  "task_id": "HUB-031",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "7b335950c383d67b8c37aa09d9323b61d37ff3fe",
-  "code_modified_at": "2026-12-29T05:04:09Z",
-  "title": "한글 글꼴과 읽기 간격 개선",
-  "request": "나눔고딕 또는 Apple SD Gothic Neo 계열로 화면 가독성 개선",
+  "source_commit": "7e345d7cab12e4b36ea8419cdce29b5dbd01df0f",
+  "code_modified_at": "2026-12-29T05:05:53Z",
+  "title": "배포본 적용 버튼 표시 개선",
+  "request": "새 배포본이 있음에도 적용 버튼이 나타나지 않는 문제 해결",
   "completed": [
-    "설치된 나눔고딕과 Apple SD Gothic Neo를 우선하는 로컬 글꼴 목록",
-    "제목, 입력창, 업무 요약, 숫자와 메타데이터 간격 정리",
-    "외부 폰트 서버 사용하지 않음"
+    "사이드바 하단과 수동 업데이트에 적용 버튼 표시 유지",
+    "팀 공유 및 분석 중인 경우 이유와 중지 안내 표시",
+    "이전 버전 ZIP의 설치 여부 안내"
   ],
   "verified": [
     "Python 테스트 46개",
-    "Node 화면 테스트"
+    "자동 갱신과 적용 버튼 UI 회귀 테스트"
   ],
   "pending": [
-    "회사 PC에 설치된 글꼴과 실제 화면 확인"
+    "실제 사내망에서 다운로드 및 재시작 확인"
   ],
   "sha256": {
-    "index.html": "a48ccefd885854c5fcfe168379bc7d5d1615302e4f21080a234a6ac6553569b8",
-    "index.md": "9d82c9e183ee1934611dadf81f43469883ac745a1e6dac8f61e595b348c201ef"
+    "reader.js": "3bd24a2e59cff2fa8c50ffa0a5410ebf83672902047f1ae2568abc13b7995a87",
+    "index.md": "db8dc7343efe1a14e1090cae3c24488ea85780cd83866d7ac90a0ec811d6391e",
+    "test_ui.cjs": "caa6b69f49408317ebb06cdbcefa1dee3f2212129dc241db4afb1ed4a7329d53"
   }
 }
