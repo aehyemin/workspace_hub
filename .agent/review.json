@@ -1,27 +1,31 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-023",
+  "task_id": "HUB-024",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "5284191889ad44f8c4934b13c55833ca1f5176da",
-  "code_modified_at": "2026-12-29T03:50:16Z",
-  "title": "Obsidian 일일 메모 자동 연결",
-  "request": "보관함의 일일 메모 자동 수집과 분석",
+  "source_commit": "d409046428cce8121c94b92c048020821ace70bd",
+  "code_modified_at": "2026-12-29T04:04:05Z",
+  "title": "GitHub 변경과 ChatGPT 기록 표시",
+  "request": "홈에서 작업 기록과 커밋 시각 확인 및 대용량 ZIP 처리",
   "completed": [
-    "기존 및 신규 일일 메모 자동 연결",
-    "내용 변경과 새 구역 분석",
-    "중복 연결 방지와 직접 제외한 구역 유지"
+    "홈 상단 변경 알림과 읽음 표시",
+    "ChatGPT 요약 및 가져오기 개선",
+    "저장소 ZIP 64MB 한도 및 대용량 브랜치 커밋 조회"
   ],
   "verified": [
-    "Python 테스트 36개",
-    "Node 화면 및 일일 메모 자동 갱신 테스트"
+    "Python 테스트 38개",
+    "Node 화면 및 가져오기 테스트"
   ],
   "pending": [
-    "실제 사내 환경 확인"
+    "실제 사내 프록시 환경 확인"
   ],
   "sha256": {
-    "index.html": "b786a9aa29b09788146bd233fb3c7db925f0061b1d6d159ba339d8f12dc23990",
-    "reader.js": "b00c2ca0fc035f319159a163b42366650baee9a09e559fd135d458fd7577abd8",
-    "index.md": "4cf55681729b848296e2d85792b4a23e6b4287e0683dc1f5c64641df505f1fdb",
-    "test_ui.cjs": "5e14acb5068688752b2f65f2671d60ac083bcee57c972957800545f89ba0e30e"
+    "index.html": "fd7e4ca07426a833be66393dad6dce4d1f6e2c32fc7dc42adf720c3f4f4f33d7",
+    "reader.js": "0fc7fad6a82585830b4d381f2085d93a9ab7dac341ecd22ab7572cad69156345",
+    "hub.py": "dde52d40953e2cb8be88c4361e27bbdc64c234eb695c9315d21206c8eac7ba5e",
+    "updater.py": "65755c39a0177eb60fac2cf208000cd413f84db91fb070806182a18dd8cdd58e",
+    "index.md": "d5bb5e7347ec8760b2418a20ed1754c13b768fb2645c7159e15a83230fdfbd24",
+    "test_workspace.py": "b8e2029887920543c4fe3f2f64b98d4f54aa6603d2c90cd45df4b47f7e369847",
+    "test_ui.cjs": "57cc3234aa792f336d2d5dd8b3e632bba1bf49d62ca580812a50b94d5ca6ace2",
+    "test_update.py": "09b3f83d1550ffc02d18f2aca98d84e4c777140eff9dc5f32a13d85fbccaf6d3"
   }
 }
