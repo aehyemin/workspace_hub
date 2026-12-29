@@ -51,6 +51,8 @@ python "C:\Tools\workspace_hub\hub.py" --project . --workspace "$HOME\WorkspaceH
 
 배포자는 앱 파일 변경을 마친 뒤 저장소 루트에서 `python updater.py --build 새번호`로 release.json을 갱신해. 새번호는 기존보다 큰 정수로 지정해. 코드와 release.json을 같은 배포에 포함해. 신규 파일이 필요하면 이전 버전의 허용 목록도 고려해.
 
+새 버전을 발견하면 사이드바 아래와 설정 → 허브 수동 업데이트에 적용하기 버튼이 표시돼. 팀 공유 중에는 먼저 공유를 중지하고, 업무를 저장한 뒤 적용해. 이전 ZIP이면 설치된 버전보다 새 배포본인지 확인해.
+
 ## 화면 글꼴
 
 화면과 입력창은 설치된 나눔고딕을 우선 사용하고, 없으면 Apple SD Gothic Neo, Noto Sans KR, 맑은 고딕 순으로 표시해. 외부 폰트 서버나 인터넷 다운로드는 사용하지 않아. OS에 설치된 글꼴만 사용하므로 PC마다 실제 표시 글꼴은 다를 수 있어.

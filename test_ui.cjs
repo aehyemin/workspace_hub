@@ -107,9 +107,10 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
 
 // Only trusted online releases may install automatically, with no unsaved edits.
 (async()=>{
- let installs=0, shared=false, online=true, dirty=false;
- const ui={document:{addEventListener(){}},$:()=>({open:false}),mix:{unsaved:()=>dirty},
-   localDesk:{pending:()=>false},modal(){},toast(){},esc:String,page:8,
+ let installs=0, shared=false, online=true, dirty=false,modalBody='';
+ const nodes={},get=s=>nodes[s]??={open:false,innerHTML:''};
+ const ui={document:{addEventListener(){}},$:get,mix:{unsaved:()=>dirty},
+   localDesk:{pending:()=>false},modal(title,body){modalBody=body},toast(){},esc:String,page:8,
    fetch:async(path,options)=>({ok:true,json:async()=>{
      if(path==='/settings')return {autoUpdate:true};
      if(options.body){installs++;return {backup:'ok'}}
@@ -121,7 +122,15 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(installs,1);
  shared=true;await ui.reader.checkUpdate(false,true);
+ assert(get('.navfoot').innerHTML.includes('적용하기'));
+ assert(ui.reader.panel().includes('새 버전 2'));
+ assert(ui.reader.panel().includes('reader.openUpdate()'));
+ ui.reader.openUpdate();assert(modalBody.includes('팀 공유 중지 후 확인'));
+
  shared=false;dirty=true;await ui.reader.checkUpdate(false,true);
+ assert(get('#updateOffer').innerHTML.includes('다운로드 및 검증 완료'));
+ ui.reader.openUpdate();assert(modalBody.includes('적용하기 · 백업 후 재시작'));
+
  dirty=false;online=false;await ui.reader.checkUpdate(false,true);
  online=true;ui.teamView=true;await ui.reader.checkUpdate(false,true);
  assert.equal(installs,1);

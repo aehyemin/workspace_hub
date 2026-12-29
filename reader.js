@@ -127,8 +127,35 @@ window.reader = (() => {
   function blocked(r){
     return running||syncing||r.sharing||r.modified?.length||busy||formDirty||$('dialog').open||mix.unsaved()||localDesk.pending()
   }
+  function offerPanel(){
+    if(!offer?.next)return '';
+    const sharing=config?.team||offer.sharing;
+    return '<div class="soft" style="margin-top:10px"><strong>새 버전 '+esc(offer.next)+'</strong>'+
+      '<p class="sub">'+(sharing?'팀 공유를 중지하면 적용할 수 있어.':running?'AI 분석이 끝나거나 중지한 후 적용해.':'다운로드 및 검증 완료 · 적용하면 허브가 재시작돼.')+'</p>'+
+      '<button class="primary" onclick="reader.openUpdate()">적용하기</button></div>'
+  }
+  function updateControls(){
+    const node=$('#updateOffer');if(node)node.innerHTML=offerPanel();
+    mountFooter()
+  }
+  function openUpdate(){
+    const r=offer;
+    if(!r?.next){return checkUpdate(true)}
+    const sharing=config?.team||r.sharing;
+    modal('Workspace Hub 업데이트','<p>'+esc(lastCheck)+'</p><b>'+esc(r.file)+'</b><p>변경 파일</p><pre>'+esc((r.changed||[]).join(' · '))+'</pre>'+
+      (r.modified?.length?'<p>직접 수정한 파일도 백업 후 교체돼.</p><pre>'+esc(r.modified.join(' · '))+'</pre>':'')+
+      '<details><summary>배포 검증 정보</summary><small>ZIP SHA-256</small><pre>'+esc(r.digest||'')+'</pre><p>파일 일치 여부를 검사했어. 배포자 서명은 확인하지 않아.</p></details>'+
+      (sharing?'<p>팀 공유 중이야. 중지한 후 업데이트할 수 있어.</p><button class="outline" onclick="reader.stopSharingForUpdate()">팀 공유 중지 후 확인</button>':
+        '<p>업무를 먼저 저장해. 적용하면 허브가 재시작돼.</p>'+
+        (running?'<button class="outline" onclick="reader.stopAnalysis()">분석 중지</button> ':'')+
+        '<button class="primary" onclick="reader.install(this)">적용하기 · 백업 후 재시작</button>'))
+  }
+  async function stopSharingForUpdate(){
+    closeBox();await team(null);await checkUpdate(true)
+  }
   async function checkUpdate(manual=false,background=false){
-    if(window.teamView||checking||$('dialog').open)return;
+    if(window.teamView||$('dialog').open)return;
+    if(checking){if(manual){if(offer?.next)openUpdate();else toast('배포본을 확인 중이야. 잠시 후 다시 확인해.')}return}
     checking=true;
     try{
       const r=await input(manual?'/check-github':'/update','');
@@ -139,10 +166,11 @@ window.reader = (() => {
       setIssue(r.connected===false?'허브 업데이트 확인 실패 · '+mode+' · '+r.diagnostic+' · 기존 버전 유지':r.connected?'':updateIssue);
       const summary=[r.connected?'GitHub 연결됨 · '+mode:r.connected===false?mode:'','설치 버전 '+r.build,
         r.localBuild?'로컬 ZIP 검증 성공 · '+r.localBuild:'',
-        r.next?'새 버전 '+r.next:r.connected===false?'온라인 버전 확인 불가':r.connected?'새 버전 없음':'로컬 ZIP만 확인',
+        r.next?'새 버전 '+r.next:r.localBuild&&r.localBuild<=r.build?'로컬 ZIP은 이미 설치된 버전 또는 이전 버전':r.connected===false?'온라인 버전 확인 불가':r.connected?'새 버전 없음':'로컬 ZIP만 확인',
         ...details].filter(Boolean).join(' · ');
       lastCheck=summary;
       if(status)status.textContent=summary;
+      updateControls();
       if(!r.next){
         if(!background&&(manual||r.skipped||r.connected===false))
           toast(r.connected===false?'허브 업데이트 확인 실패 · 설정에서 원인 확인':'허브 업데이트 · '+(details[0]||summary));
@@ -152,14 +180,8 @@ window.reader = (() => {
         toast('새 버전 적용 후 허브를 다시 시작해.');
         await applyUpdate(r);return
       }
-      if(background||$('dialog').open){
-        const foot=$('.navfoot');if(foot)foot.textContent='새 버전 대기 · 설정에서 확인';
-        return
-      }
-      modal('Workspace Hub 업데이트','<p>'+esc(summary)+'</p><b>'+esc(r.file)+'</b><p>변경 파일</p><pre>'+esc(r.changed.join(' · '))+'</pre>'+
-        (r.modified.length?'<p>직접 수정한 파일도 백업 후 교체돼.</p><pre>'+esc(r.modified.join(' · '))+'</pre>':'')+
-        '<small>ZIP SHA-256</small><pre>'+esc(r.digest)+'</pre><p>신뢰하는 배포본만 적용해. 파일 일치 여부만 검사하며 배포자 서명은 확인하지 않아.</p>'+
-        (r.sharing?'<p>팀 공유를 중지한 뒤 업데이트를 다시 확인해.</p>':'<p>저장하지 않은 변경은 사라져. 업무를 먼저 저장해.</p><button class="primary" onclick="reader.install(this)">백업 후 적용하고 재시작</button>'))
+      if(background||$('dialog').open)return;
+      openUpdate();
     }catch(e){
       lastCheck='허브 업데이트 · '+e.message;
       setIssue(lastCheck);
@@ -173,6 +195,7 @@ window.reader = (() => {
     modal('업데이트 적용 완료','<p>새 브라우저 탭이 열리면 기존 탭은 닫아. 열리지 않으면 터미널 주소를 확인하거나 run.bat을 다시 실행해.</p><pre>'+esc(result.backup)+'</pre>')
   }
   async function install(button){
+    if(checking)return toast('배포 확인 중이야. 끝나면 적용해.');
     if(running)return toast('분석이 끝나거나 중지한 뒤 업데이트해.');
     if(!offer?.stamp||!confirm('신뢰하는 ZIP이고 업무를 저장했다면 확인을 눌러. 허브 실행 코드가 교체돼.'))return;
     button.disabled=true;
@@ -203,7 +226,7 @@ window.reader = (() => {
       '<button type="button" class="outline" onclick="reader.test()">저장된 모델 연결 확인</button><p id="testStatus"></p></details><details class="fold"><summary>허브 자동 업데이트</summary><label><input type="checkbox" style="width:auto" name="windowsProxy" '+(c.windowsProxy?'checked':'')+'> Windows 프록시 인증 사용 (407)</label><p class="sub">회사에서 관리하는 Windows 프록시에서만 켜줘. 허브 업데이트와 공개 저장소 자동 조회에 현재 로그인 계정을 사용해. 별도의 비밀번호 입력은 없어. 아래에서 설정을 저장한 뒤 연결을 확인해.</p>'+
       '<label><input type="checkbox" style="width:auto" name="autoUpdate" '+(c.autoUpdate?'checked':'')+'> GitHub에서 새 버전 다운로드 후 자동 재시작</label><p class="sub">호스트 탭에서 시작할 때, 10분마다, 전체 새로고침 때 공개 저장소 aehyemin/workspace_hub의 main ZIP을 확인해. 팀 공유 중이거나 저장하지 않은 작업이 있으면 적용을 보류해.</p>'+
       '<p class="sub">업무 변경은 먼저 저장해. 폴더 변경 시 기존 파일을 이동하지 않아.</p></details><button class="primary">연결 설정 저장 후 다시 열기</button> </form>'+
-      '<details class="fold"><summary>허브 수동 업데이트</summary><p>직접 다운로드가 막혀 있으면 workspace_hub-main.zip을 아래 폴더에 넣고 전체 새로고침을 눌러.</p><pre>'+esc(c.workspace+'/Updates')+'</pre><p id="updateStatus" role="status">'+esc(lastCheck)+'</p><button class="outline" onclick="reader.checkUpdate(true)">GitHub 연결 및 업데이트 확인</button></details>'+
+      '<details class="fold" '+(offer?.next?'open':'')+'><summary>허브 수동 업데이트'+(offer?.next?' · 새 버전 '+esc(offer.next):'')+'</summary><p>직접 다운로드가 막혀 있으면 workspace_hub-main.zip을 아래 폴더에 넣고 전체 새로고침을 눌러.</p><pre>'+esc(c.workspace+'/Updates')+'</pre><p id="updateStatus" role="status">'+esc(lastCheck)+'</p><div id="updateOffer">'+offerPanel()+'</div><button class="outline" onclick="reader.checkUpdate(true)">GitHub 연결 및 업데이트 확인</button></details>'+
       '<details class="fold" '+(c.team?'open':'')+'><summary>팀 접속</summary><p>접속한 사람은 모두 저장한 대화 요약·메모와 모든 업무를 보고 편집할 수 있어. 연결하지 않은 원본은 공유하지 않아.</p>'+
       (c.team?'<div id="teamActive">'+teamInfo()+'<button class="outline" onclick="reader.team(null)">공유 중지</button></div>':
       '<form onsubmit="event.preventDefault();reader.team(this)">'+input('이 노트북의 고정 IPv4','ip','노트북에 할당된 주소')+'<p class="sub">기본 허용 범위는 이 IP와 같은 /24 대역이야. 예를 들어 10.1.2.3이면 10.1.2.0/24가 허용돼.</p><details><summary>사내 대역 직접 설정 · 선택</summary>'+input('허용 대역 전체 · 쉼표로 구분','peers','10.1.2.0/24, 10.2.3.0/24')+'<small>입력한 대역으로 기본 범위를 교체해. 사내에서 확인된 대역만 입력해.</small></details>'+input('포트','port','','8443','number')+
@@ -469,7 +492,10 @@ window.reader = (() => {
   }
   function mountFooter(){
     const plain=window.teamView?window.location?.protocol==='http:':config?.team?.startsWith('http://');
-    $('.navfoot').textContent = plain?'HTTP 공유 · 로그인 없음':window.teamView?'팀 공유':config?.team?'팀 공유 중':'로컬 조회';
+    const footer=$('.navfoot');if(!footer)return;
+    const label=plain?'HTTP 공유 · 로그인 없음':window.teamView?'팀 공유':config?.team?'팀 공유 중':'로컬 조회';
+    if(!window.teamView&&offer?.next)footer.innerHTML='<small>'+esc(label)+'</small><button class="outline" onclick="reader.openUpdate()">새 버전 '+esc(offer.next)+' · 적용하기</button>';
+    else footer.textContent=label;
   }
   function sourceTabs(){return tabs(['OpenCode','ChatGPT','Obsidian','내부 문서','Flow 분석','업무 기록'],1)}
   function mount() {
@@ -499,7 +525,7 @@ window.reader = (() => {
   }
   return {
     analyzeCode:()=>runAnalysis(false),includeLocal:()=>!!config?.localAnalysis,gptProject:()=>config?.gptProject??window.importProject??'',watchLocal,
-    analysisHint,analysisPanel,stopAnalysis,remaining,input,setup,sync,updateIssue:()=>updateIssue,syncStatus:()=>summary,isSyncing:()=>syncing,checkUpdate,install,panel,configure,team,protocol,probe,test,connect(){if(current&&!error&&!busy){mix.attachSession(current,messages);return runAnalysis(false)}},
+    analysisHint,analysisPanel,stopAnalysis,remaining,input,setup,sync,updateIssue:()=>updateIssue,syncStatus:()=>summary,isSyncing:()=>syncing,checkUpdate,openUpdate,stopSharingForUpdate,install,panel,configure,team,protocol,probe,test,connect(){if(current&&!error&&!busy){mix.attachSession(current,messages);return runAnalysis(false)}},
     refresh(){
       if(window.teamView)return mix.reload();
       if(running)return toast('AI 요약 중 · 홈에서 진행 상황을 확인해.');
