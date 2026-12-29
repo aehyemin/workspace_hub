@@ -556,9 +556,19 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  r.data[1].commitBriefs[0].text=long;
  const home=r.updatesPanel(true);
  assert(home.includes('변경 상세'));
- assert(home.includes('…'));
+ assert(!home.includes('…'));
  assert(home.includes(long.trim()));
  assert(ev('peopleBoard()').includes('관련 기록 보기'));
+ assert.equal(ev('briefItem('+JSON.stringify(long)+')'),long.trim());
+ const sentence='DataStage 데이터 적재 과정에서 서로 다른 데이터 타입으로 인해 발생한 변환 오류를 해결하기 위해 컬럼 매핑 규칙과 유효성 검사 방식을 수정함';
+ assert(sentence.length>55);
+ ev('personReports=[{name:hostLabel(),text:'+JSON.stringify('+ '+sentence+' (테스트 기준 정리)')+',sources:["OpenCode"]}]');
+ const board=ev('peopleBoard()');
+ assert(board.includes(sentence));
+ assert(board.includes('<span class="brief-explain">(테스트 기준 정리)</span>'));
+ assert(!board.includes('…'));
+ assert(ev('updatesWorkPanel()').includes(sentence));
+
  assert(!home.includes('<b>커밋 AI 요약</b>'));
  enabled=false;await ui.reader.setup();
  assert(ui.reader.analysisHint('person_summary').includes('자동 분석을 켜고'));

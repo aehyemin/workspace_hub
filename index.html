@@ -264,11 +264,8 @@ function displayText(value){
   // Windows and common absolute local directory paths are not useful in work summaries.
   return String(value||'').replace(/(?:[A-Za-z]:[\\/]|\/(?:home|Users|mnt|workspace)\/)[^\s<>"'|,;，。]+/g,path=>fileLabel(path))
 }
-function briefItem(text,max=55){
-  const clean=displayText(text).replace(/\s+/g,' ').trim();
-  if(clean.length<=max)return clean;
-  const prefix=clean.slice(0,max-1),end=prefix.lastIndexOf(' ');
-  return (end>=max-12?prefix.slice(0,end):prefix)+'…'
+function briefItem(text){
+  return displayText(text).replace(/\s+/g,' ').trim();
 }
 function quickBullets(text,limit=3){
   const items=summaryItems(text).slice(0,limit);
@@ -278,8 +275,7 @@ function quickBullets(text,limit=3){
   }).join('')+'</ul>':'' 
 }
 function compactCommit(text){
-  const full=displayText(text).replace(/\s+/g,' ').trim(),short=briefItem(full);
-  return {short,full:short===full?'':full};
+  return {short:briefItem(text),full:''};
 }
 function summaryItems(text){
   const marker=/^\s*(?:[+*•-]\s+|\d+[.)]\s+)/;
