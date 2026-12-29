@@ -500,6 +500,17 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  const html=r.updatesPanel(false);
  assert(html.indexOf('owner/recent의 커밋 내용')<html.indexOf('owner/old의 커밋 내용'));
  assert(html.includes('커밋 AI 요약'));
+ const short=ev("compactCommit('Paging 조건 수정')");
+ assert.equal(short.short,'Paging 조건 수정');
+ assert.equal(short.full,'');
+ const long='조회 조건 개선 및 오류 처리 보완 '.repeat(15);
+ r.data[1].commitBriefs[0].text=long;
+ const home=r.updatesPanel(true);
+ assert(home.includes('변경 상세'));
+ assert(home.includes('…'));
+ assert(home.includes(long.trim()));
+ assert(ev('peopleBoard()').includes('변경 상세'));
+ assert(!home.includes('<b>커밋 AI 요약</b>'));
  enabled=false;await ui.reader.setup();
  assert(ui.reader.analysisHint('person_summary').includes('자동 분석을 켜고'));
  console.log('Commit ordering, summaries and setup guidance OK');

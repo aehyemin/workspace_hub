@@ -191,6 +191,10 @@ small,.pill,.src,.status,.navfoot,aside small,.message time{font-size:max(12px,.
 .gitrow+.gitrow{border-top:1px solid #dfebe5}
 .gitrow .flex{flex-wrap:wrap;gap:8px}
 .gitrow p,.gitrow .sub{margin:6px 0}
+.gitrow .commit-summary,.workline .commit-summary{font-size:13px;line-height:1.75;color:#263b34;white-space:normal;margin:7px 0}
+.commit-more{margin:5px 0 7px;color:#65716d;font-size:12px;line-height:1.65;overflow-wrap:anywhere}
+.commit-more summary{cursor:pointer}
+.commit-more p{color:#43534e;margin:6px 0}
 .newgit{background:#08715d;color:#fff;font-weight:600;padding:2px 8px;border-radius:6px;font-size:12px}
 .gptshortcut{background:#f5f8f7;border-radius:10px;display:flex;align-items:center;gap:12px;text-align:left;width:100%;padding:12px 16px;margin:12px 0}
 .gptshortcut .grow{min-width:0}
@@ -219,6 +223,17 @@ function toast(s){clearTimeout(timer);$('#toast').textContent=s;$('#toast').styl
 const tasks=samples.slice();
 function isSample(t){return !!window.reader&&samples.some(x=>x.every((v,i)=>i===3||t[i]===v))}
 function todayDate(){const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
+function compactCommit(text){
+  const full=String(text||'').replace(/\s+/g,' ').trim();
+  if(full.length<=120)return {short:full,full:''};
+  const prefix=full.slice(0,118),end=prefix.lastIndexOf(' ');
+  return {short:(end>=90?prefix.slice(0,end):prefix)+'…',full};
+}
+function commitPreview(text,extra=''){
+  const {short,full}=compactCommit(text);
+  return (short?'<p class="commit-summary">'+esc(short)+'</p>':'')+
+    (full||extra?'<details class="commit-more"><summary>변경 상세</summary>'+(full?'<p>'+esc(full)+'</p>':'')+extra+'</details>':'')
+}
 function fold(title,body){return '<details class="fold"><summary>'+title+'</summary>'+body+'</details>'}
 function go(i,tab){if(i===4||i===5)i+=7;category=-1;page=i;filter=i===2&&window.reader||i===3&&window.reader&&repos.data.length&&!repos.data.some(r=>r.who==='팀 저장소')?1:0;if(tab!==undefined)filter=tab;$('aside').classList.remove('open');render();scrollTo(0,0)}
 function modal(title,body){$('dialog').scrollTop=0;$('dialog').innerHTML='<h2>'+title+'<button class="right" aria-label="닫기" onclick="closeBox()">'+icon('x')+'</button></h2>'+body;if(!$('dialog').open)$('dialog').showModal()}
@@ -534,10 +549,19 @@ const repos=(()=>{
       const detail=h.files.map(([path,kind])=>kind+' '+path).join(' · ')+(h.count>h.files.length?' 외 '+(h.count-h.files.length)+'개':'');
       return '<div class="gitrow"><div class="flex">'+(fresh?'<span class="newgit">새 변경</span>':'')+'<strong>'+esc(h.person||assignee(r))+' · '+esc(where)+'</strong><b class="right">'+(h.count?h.count+'개 파일 변경':'새 커밋')+'</b></div>'+
         '<div class="sub">'+(h.committedAt?'커밋 '+when(h.committedAt)+'　·　':'커밋 시각 미확인　·　')+'허브 확인 '+when(h.time)+'</div>'+
+        (home?(()=>{
+          const a=brief(r,h.commit);
+          const summary=a?.text||analysis?.completed||h.subject||'변경 사항을 확인했어.';
+          const evidence=(a?'<p class="sub">AI 요약 · '+esc(a.basis)+'</p>':'')+
+            (h.subject&&h.subject!==summary?'<p>'+esc(h.subject)+'</p>':'')+
+            (h.limited?'<p>ZIP 64MB 초과 · 브랜치 최신 커밋만 확인</p>':'')+
+            (detail?'<p>'+esc(detail)+'</p>':'');
+          return commitPreview(summary,evidence)+(a?'':briefText(r,h.commit));
+        })():
         (h.limited?'<p>ZIP 64MB 초과 · 브랜치 최신 커밋을 확인했어. 전체 저장소 비교는 생략했어.</p>':'')+
         (h.subject?'<p><b>'+esc(h.subject)+'</b></p>':'')+
         briefText(r,h.commit)+(!brief(r,h.commit)&&analysis?'<p>ZIP 비교 · '+esc(String(analysis.completed).slice(0,180))+'</p>':'')+
-        '<p class="sub">'+esc(detail)+'</p><div class="flex">'+link({...r,commit:''},h.commit)+(fresh?'<button class="link right" onclick="repos.markRead('+i+')">읽음 처리</button>':'')+'</div></div>'
+        '<p class="sub">'+esc(detail)+'</p>')+'<div class="flex">'+link({...r,commit:''},h.commit)+(fresh?'<button class="link right" onclick="repos.markRead('+i+')">읽음 처리</button>':'')+'</div></div>'
     }).join('')+'</section>'
   }
   function applySnapshot(r,snap,name){
@@ -773,12 +797,12 @@ function activityRows(){
   manualWork.forEach((r,i)=>rows.push({...r,index:i,source:'직접 작성'}));
   return rows.sort((a,b)=>(b.time||0)-(a.time||0))
 }
-function workLine(r,feed=false){
+function workLine(r,feed=false,compact=false){
   const label=feed?r.who+' · '+(r.active?'진행 중':'기록')+' · ':r.index!=null?(r.active?'진행 중 · ':'완료 · '):'';
   const title='<strong>'+esc(r.title)+'</strong>';
   const action=r.index!=null?'<button class="link" onclick="workForm('+r.index+')">수정</button>'+(r.active?'<button class="link" onclick="finishWork('+r.index+')">완료</button>':''):'';
   return '<div class="workline"><div class="flex">'+(r.click?'<button class="grow" style="text-align:left" onclick="'+r.click+'">'+title+'</button>':'<div class="grow">'+title+'</div>')+action+(r.link||'')+'</div>'+
-    (r.context&&r.context!==r.title&&r.context!==r.detail?'<div class="sub">'+esc(r.context)+'</div>':'')+(r.detail?'<p>'+esc(r.detail)+'</p>':'')+'<small>'+esc(label+r.source)+(r.time?' · '+boardDate(r.time):'')+'</small></div>'
+    (r.context&&r.context!==r.title&&r.context!==r.detail?'<div class="sub">'+esc(r.context)+'</div>':'')+(r.detail?(compact&&r.git?commitPreview(r.detail):'<p>'+esc(r.detail)+'</p>'):'')+'<small>'+esc(label+r.source)+(r.time?' · '+boardDate(r.time):'')+'</small></div>'
 }
 function people(rows){
   return [...new Set([hostLabel(),...repos.data.map(assignee),...rows.map(r=>r.who)])]
@@ -796,8 +820,8 @@ function peopleBoard(){
     const reason=who==='담당자 미지정'?'설정에서 팀 저장소 담당자를 지정해. 커밋별 요약은 담당자가 없어도 가능해.':
       window.reader?.analysisHint?.('person_summary',who)||'요약할 업무 기록을 기다리고 있어.';
     const left='<section><h3>GitHub 업데이트</h3>'+
-      (git.slice(0,2).map(x=>workLine(x)).join('')||'<p class="sub">아직 확인된 변경이 없어.</p>')+
-      (git.length>2?fold('이전 변경 '+(git.length-2)+'건',git.slice(2).map(x=>workLine(x)).join('')):'')+'</section>';
+      (git.slice(0,2).map(x=>workLine(x,false,true)).join('')||'<p class="sub">아직 확인된 변경이 없어.</p>')+
+      (git.length>2?fold('이전 변경 '+(git.length-2)+'건',git.slice(2).map(x=>workLine(x,false,true)).join('')):'')+'</section>';
     const detail=evidence.map(x=>workLine(x)).join('');
     const right='<section><h3>진행 상황</h3>'+
       (report?'<div class="workline"><p style="white-space:pre-line">'+esc(report.text)+'</p><small>사내 AI 요약 · '+esc(report.sources.join(' · '))+' · '+boardDate(report.time)+'</small></div>':
