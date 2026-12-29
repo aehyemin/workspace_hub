@@ -323,3 +323,58 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert(ui.reader.panel().includes('암호화 없이 공유 중'));
  console.log('HTTP sharing UI OK');
 })();
+
+// Own code + existing separate conversations and a linked note, through the actual refresh path.
+(async()=>{
+ const nodes={},get=s=>nodes[s]??={innerHTML:'',style:{},addEventListener(){},classList:{remove(){}}};
+ let entries=[],cycles=0;
+ const ui={document:{querySelector:get,addEventListener(){}},scrollTo(){},setTimeout(){},clearTimeout(){},
+   fetch:async(url,opts)=>({ok:true,json:async()=>{
+     if(url==='/settings')return {autoAnalysis:true,gptProject:'Example',localAnalysis:true};
+     if(url==='/notes')return {skipped:[],notes:[{path:'day.md',sections:[{line:1,title:'회의',text:'src/read.sql 기준 확정',tasks:[]}]}]};
+     if(url==='/desktop-sessions')return [{id:'ses_work',title:'실행 확인',directory:'C:/work/mine',updated:1}];
+     if(url==='/desktop-conversation')return [{role:'assistant',text:'실행',edits:[{path:'src/read.sql'}]}];
+     if(url==='/public-repos'){
+       if(!opts.body)return ['owner/mine@main'];
+       assert.deepEqual(JSON.parse(opts.body).teamFolders,['']);
+       return {files:{'src/read.sql':'hash'+cycles},commit:'a'.repeat(40),team:{'':'token'+cycles}};
+     }
+     if(url==='/auto-analysis'){
+       const p=JSON.parse(opts.body);
+       if(p.kind==='work_summary')entries=p.entries;
+       return {done:true,job:'abc',processed:p.entries.length,total:p.entries.length,cached:0,results:p.entries.map((e,index)=>({index,
+        answer:p.kind==='team_code'?{part:'원천',completed:'조건 변경'+cycles,paths:['src/read.sql'],count:1,time:1000+cycles,mode:cycles?'변경':'최초'}:
+        p.kind==='session_summary'?{goal:'테스트',result:'실행 오류'}:JSON.stringify({part:'조회',completed:'통합 결과',in_progress:'오류 재현'})}))};
+     }
+     throw Error(url)
+   }})};
+ ui.window=ui;vm.createContext(ui);
+ const ev=s=>vm.runInContext(s,ui);
+ ev(fs.readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0]);
+ ev(fs.readFileSync('reader.js','utf8').split('// Start on the dashboard')[0]);
+ const m=ev('mix'),repos=ev('repos');
+ await ui.reader.setup();
+ const mine={repo:'owner/mine',who:'내 저장소',branch:'main',folder:''};
+ repos.data.push(mine);
+ await m.scan('demo');m.daily(0);m.open(0);
+ await m.addFile({name:'review.json',text:async()=>JSON.stringify({title:'설계',chatgpt_project:'Example',repository:'owner/mine',request:'설계안',artifacts:['src/read.sql']})});
+ await ui.reader.sync(true,true);
+ assert.equal(entries.length,1);
+ const input=entries[0].content.join('');
+ for(const term of ['조건 변경0','실행 오류','설계안','기준 확정','GitHub 코드 분석'])assert(input.includes(term),term);
+ ev('go(0)');
+ assert.equal(get('article').innerHTML.split('통합 결과').length,2);
+ assert(get('article').innerHTML.includes('commit/'+'a'.repeat(40)));
+ cycles=1;
+ await ui.reader.sync(true,true);
+ assert(entries[0].content.join('').includes('조건 변경1'));
+ assert(!entries[0].content.join('').includes('조건 변경0'));
+ ui.reader.includeLocal=()=>false;
+ assert(!JSON.stringify(m.autoWork()).includes('기준 확정'));
+ ui.reader.includeLocal=()=>true;
+ repos.data.push({who:'팀 저장소',repo:'owner/other',branch:'main',files:new Map([['src/read.sql','abc']]),codeCurrent:true,
+   codeLog:[{part:'외부',completed:'다른 팀의 코드',time:77}]});
+ assert(!JSON.stringify(m.autoWork()).includes('다른 팀의 코드'));
+ assert(!m.autoWork().some(e=>e.content.join('').includes('기준 확정')&&e.content.join('').includes('조건 변경1')));
+ console.log('Own code with OpenCode, ChatGPT and Obsidian OK');
+})();

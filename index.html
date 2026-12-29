@@ -346,19 +346,19 @@ const repos=(()=>{
   const data=[];
   const staged=new WeakMap(),processed=new WeakMap();
   function codeJobs(){
-    return data.filter(r=>r.who==='팀 저장소'&&staged.has(r)).map(r=>({
+    return data.filter(r=>staged.has(r)).map(r=>({
       repo:r.repo,branch:r.branch,folder:r.folder||'',token:staged.get(r)
     }))
   }
   function applyCode(entry,answer){
     for(const r of data){
-      if(r.who!=='팀 저장소'||r.repo!==entry.repo||r.branch!==entry.branch||(r.folder||'')!==entry.folder||staged.get(r)!==entry.token)continue;
+      if(r.repo!==entry.repo||r.branch!==entry.branch||(r.folder||'')!==entry.folder||staged.get(r)!==entry.token)continue;
       staged.delete(r);processed.set(r,entry.token);delete r.codePrevious;r.codeCurrent=!!(answer.completed&&answer.count);
       r.codeStatus=answer.count+'개 코드 파일 분석'+(answer.skipped?' · 제외 '+answer.skipped+'개':'');
       if(!answer.completed){r.codeStatus='분석 가능한 코드 없음'+(answer.skipped?' · 제외 '+answer.skipped+'개':'');continue}
       const log=r.codeLog||[];
       if(log[0]?.time!==answer.time){
-        r.codeLog=[{...answer,person:r.person||'',commit:r.commit},...log].slice(0,30);
+        r.codeLog=[{...answer,person:r.person||'',commit:r.commit},...log.slice(0,29).map(({paths,...row})=>row)];
         if(r.history?.length&&answer.mode==='변경')r.history[0].summaryTime=answer.time
       }
     }
@@ -420,17 +420,16 @@ const repos=(()=>{
       r.answer='';r.changes=changes;r.first=!r.files;r.files=next;r.file=name;r.commit=snap.commit||'';
     }
     const token=snap.team?.[r.folder||''];
-    if(r.who==='팀 저장소'){
-      if(typeof token==='string'&&processed.get(r)===token){
-        staged.delete(r);
-        if(r.codePrevious){r.codeStatus=r.codePrevious;r.codeCurrent=!!r.codeLog?.[0]?.count;delete r.codePrevious}
-      }else if(typeof token==='string'){
-        if(!staged.has(r))r.codePrevious=r.codeStatus||'';r.codeCurrent=false;
-        staged.set(r,token);
-        r.codeStatus='코드 분석 대기'
-      }else if(changes.length||r.first){
-        staged.delete(r);processed.delete(r);r.codeCurrent=false;r.codeStatus='호스트에서 자동 분석을 켜고 ZIP을 다시 불러와.'
-      }
+    if(typeof token==='string'&&processed.get(r)===token){
+      staged.delete(r);
+      if(r.codePrevious){r.codeStatus=r.codePrevious;r.codeCurrent=!!r.codeLog?.[0]?.count;delete r.codePrevious}
+    }else if(typeof token==='string'){
+      if(!staged.has(r))r.codePrevious=r.codeStatus||'';
+      r.codeCurrent=false;
+      staged.set(r,token);
+      r.codeStatus='코드 분석 대기'
+    }else if(changes.length||r.first){
+      staged.delete(r);processed.delete(r);r.codeCurrent=false;r.codeStatus='호스트에서 자동 분석을 켜고 ZIP을 다시 불러와.'
     }
     errors.delete(key(r));
     mix.syncRepo(r,snap.reviews);
@@ -444,7 +443,7 @@ const repos=(()=>{
     if(r.loading)return;
     r.loading=true;
     try{
-      const snap=await reader.input('/snapshot',file,r.who==='팀 저장소'?[r.repo,r.branch,r.folder||'']:null);
+      const snap=await reader.input('/snapshot',file,[r.repo,r.branch,r.folder||'']);
       if(data[i]!==r)return;
       const first=!r.files,count=applySnapshot(r,snap,file.name);
       if(staged.has(r))reader.analyzeCode();
@@ -473,7 +472,7 @@ const repos=(()=>{
         const r=data.find(x=>key(x)===k);
         if(!r)continue;
         try{
-          const snap=await reader.input('/public-repos',JSON.stringify({repo:r.repo,branch:r.branch,teamFolders:data.filter(x=>key(x)===k&&x.who==='팀 저장소').map(x=>x.folder||'')}));
+          const snap=await reader.input('/public-repos',JSON.stringify({repo:r.repo,branch:r.branch,teamFolders:data.filter(x=>key(x)===k).map(x=>x.folder||'')}));
           if(!approved.includes(k))continue;
           for(const x of data.filter(x=>key(x)===k&&!x.loading)){
             const before=x.files;
@@ -509,9 +508,9 @@ const repos=(()=>{
       ${summary?'<p>'+esc(summary)+'</p>':''}
       ${!compact&&r.changes?.length?'<details><summary>변경 파일 전체</summary>'+r.changes.map(([n,t])=>'<p>'+badge(esc(t))+' '+esc(n)+'</p>').join('')+'</details>':''}
       <div class="flex">${link(r)}${manage?'<button class="link right" onclick="repos.form('+i+')">수정</button>':''}</div>
-      ${r.who==='팀 저장소'&&r.codeStatus?'<p class="sub">'+esc(r.codeStatus)+'</p>':''}
-      ${!compact&&r.who==='팀 저장소'&&r.codeCurrent&&r.codeLog?.length?'<p><b>'+esc(r.codeLog[0].part)+'</b> · '+esc(r.codeLog[0].completed)+'</p>':''}
-      ${!compact&&r.who!=='팀 저장소'&&!window.teamView&&r.changes?.length?'<button class="outline" onclick="repos.review('+i+')">변경 내용 검토 요청</button>':''}
+      ${r.codeStatus?'<p class="sub">'+esc(r.codeStatus)+'</p>':''}
+      ${!compact&&r.codeCurrent&&r.codeLog?.length?'<p><b>'+esc(r.codeLog[0].part)+'</b> · '+esc(r.codeLog[0].completed)+'</p>':''}
+      ${!compact&&!r.codeCurrent&&!window.teamView&&r.changes?.length?'<button class="outline" onclick="repos.review('+i+')">변경 내용 검토 요청</button>':''}
       ${!compact&&r.answer?'<pre>'+esc(r.answer)+'</pre>':''}
       ${!compact?'<p class="sub">'+esc(r.file||'')+(r.commit||!r.file?'':' · 커밋 번호가 없어 이력만 표시')+'</p>':''}</section>`
     }).join('')
@@ -593,9 +592,10 @@ function activityRows(){
   for(const [i,t] of tasks.entries())if(t[3]&&!isSample(t))rows.push({who:hostLabel(),title:t[0],detail:'완료 표시',source:'할 일',click:'taskInfo('+i+')'});
   for(const r of repos.data){
     const history=r.history?.length?r.history:r.changes?.length?[{files:r.changes,count:r.changes.length,commit:r.commit}]:[];
-    const log=r.who==='팀 저장소'?r.codeLog||[]:[];
+    const log=r.codeLog||[];
     for(const [i,a] of log.entries()){
-      const item={who:a.person||assignee(r),title:a.part||r.folder||r.repo,time:a.time,
+      if(!i&&r.who==='내 저장소'&&rows.some(x=>x.combinedRepo===r&&!x.active))continue;
+      const item={who:r.who==='내 저장소'?hostLabel():a.person||assignee(r),title:a.part||r.folder||r.repo,time:a.time,
         link:repos.link({...r,commit:''},a.commit),source:r.repo+' · '+(a.mode==='최초'?'기존 코드 분석':'코드 변경 분석')};
       rows.push({...item,detail:a.completed});
       if(!i&&r.codeCurrent&&a.count&&a.in_progress&&!['없음','해당 없음','미확인','확인 필요'].includes(a.in_progress)){
@@ -716,29 +716,101 @@ const mix=(()=>{
     if(!project||r.type!=='ChatGPT')return true;
     try{return plain(JSON.parse(r.text).chatgpt_project)===project}catch{return false}
   }
-  function workInput(g){
-    const sources=[];
-    for(const r of g.items.filter(allowedGPT)){
-      if(r.type==='Git'&&r.repoRef?.who==='팀 저장소')continue;
+  // Construct a temporary view. Never move original sessions or note sections.
+  function workPlan(){
+    const own=repos.data.filter(r=>r.who==='내 저장소'&&r.codeCurrent&&r.codeLog?.length);
+    const normalize=p=>String(p||'').replaceAll('\\','/').replace(/^\.\//,'').trim();
+    const files=new Map(), ambiguous=new Set();
+    for(const repo of repos.data){
+      const latest=repo.codeLog?.[0];
+      const paths=latest?.mode==='최초'&&latest.count>1000?null:latest?.paths??(latest?.mode==='변경'?repo.changes?.map(c=>c[0]):null);
+      const relevant=paths?new Set(paths):null;
+      for(const path of new Set([...(repo.files?.keys()||[]),...(paths||[])])){
+        const file={repo,path,relevant:!relevant||relevant.has(path)};
+        for(const k of new Set([path,path.split('/').pop()])){
+          if(!files.has(k))files.set(k,[]);
+          files.get(k).push(file);
+          if(files.get(k).length>1)ambiguous.add(k)
+        }
+      }
+    }
+    function evidence(row){
+      const ref=row.repoRef;
+      const name=(row.repo||ref?.repo||'').toLowerCase();
+      if(ref&&ref.who!=='내 저장소')return [];
+      const keys=new Set([...(row.versions||[]),...(row.rows||[]).flatMap(m=>m.edits||[])].map(v=>normalize(v.path)).filter(Boolean));
+      const text=row.type==='Obsidian'?row.part.text:row.type==='OpenCode'?JSON.stringify(row.insight||{}):row.text||'';
+      for(const k of (row.title+' '+text).match(/[\w가-힣.\/-]+\.[a-zA-Z0-9]{1,10}\b/g)||[])if(files.has(normalize(k)))keys.add(normalize(k));
+      const hits=[];
+      for(const key of keys){
+        if(!name&&ambiguous.has(key))continue;
+        const candidates=(files.get(key)||[]).filter(f=>ref?f.repo===ref:!name||f.repo.repo.toLowerCase()===name);
+        if(candidates.length===1&&candidates[0].relevant&&own.includes(candidates[0].repo))hits.push(candidates[0])
+      }
+      if(!keys.size&&name){
+        const candidates=own.filter(repo=>ref?repo===ref:repo.repo.toLowerCase()===name);
+        if(candidates.length===1)hits.push({repo:candidates[0],path:''})
+      }
+      return hits
+    }
+    const batches=[],byPath=new Map();
+    for(const g of groups.slice(1)){
+      const items=g.items.filter(r=>allowedGPT(r)&&
+        (r.type!=='Git'||r.repoRef?.who==='내 저장소')&&
+        (!['Obsidian','로컬'].includes(r.type)||window.reader?.includeLocal?.()&&!r.id.startsWith('flow:')));
+      if(!items.length)continue;
+      const hits=items.flatMap(r=>r.type==='Git'?[]:evidence(r));
+      const refs=[...new Set(hits.map(h=>h.repo))];
+      if(items.some(r=>r.repoRef?.who==='팀 저장소'))refs.length=0;
+      const repo=refs.length===1?refs[0]:null;
+      const paths=[...new Set(hits.map(h=>h.path).filter(Boolean))];
+      // Do not join unrelated tasks through a multi-file migration or a repo name alone.
+      const key=repo&&paths.length===1?JSON.stringify([repo.repo,repo.branch,repo.folder,paths[0]]):'';
+      let b=key&&byPath.get(key);
+      if(!b){
+        b={name:g.name,members:[],items:[],repo,paths};
+        batches.push(b);if(key)byPath.set(key,b)
+      }
+      b.members.push(g);b.items.push(...items)
+    }
+    return batches
+  }
+  function workInput(b){
+    const sources=[],seen=new Set();
+    for(const r of b.items){
+      if(seen.has(stampId(r)))continue;
+      seen.add(stampId(r));
       if(r.type==='OpenCode'){
         if(!r.insight)return null;
         sources.push(JSON.stringify({source:r.type,title:r.title,updated:r.updated,analysis:r.insight}));
-      }else if(window.reader?.includeLocal?.()&&(r.type==='Obsidian'||(r.type==='로컬'&&!r.id.startsWith('flow:')))){
+      }else if(r.type==='Obsidian'||r.type==='로컬'){
         sources.push(JSON.stringify({source:r.type,title:r.title,date:r.date,text:r.type==='Obsidian'?r.part.text:r.text}));
-      }else if(r.type==='Git'||r.type==='ChatGPT'){
+      }else if(r.type==='ChatGPT'||r.type==='Git'&&!r.repoRef?.codeCurrent){
         sources.push(JSON.stringify({source:r.type,title:r.title,commit:r.commit,text:r.text}));
       }
     }
     if(!sources.length)return null;
-    const a=nowSummary(g.items.filter(allowedGPT),g.name);
+    if(b.repo){
+      const r=b.repo,a=r.codeLog[0];
+      sources.push(JSON.stringify({source:'GitHub 코드 분석',repository:r.repo,branch:r.branch,folder:r.folder,
+        matchedPaths:b.paths,commit:a.commit,checkedAt:a.time,mode:a.mode,part:a.part,implementation:a.completed,estimate:a.in_progress}))
+    }
+    const a=nowSummary(b.items,b.name);
     return [JSON.stringify({verifiedVersions:a.current,conflicts:a.warnings}),...sources.sort()];
   }
   function autoWork(){
-    return groups.slice(1).map(g=>({name:g.name,content:workInput(g)})).filter(e=>e.content)
+    return workPlan().map(b=>({name:b.name,content:workInput(b)})).filter(e=>e.content)
   }
-  function applyWork(entry,answer){
-    const g=groups.find(g=>g.name===entry.name);
-    if(!g||JSON.stringify(workInput(g))!==JSON.stringify(entry.content))return;
+  function applyWork(entry,answer,plan=workPlan()){
+    const b=plan.find(b=>b.name===entry.name);
+    if(!b||JSON.stringify(workInput(b))!==JSON.stringify(entry.content))return;
+    for(const g of b.members){
+      g.combined={names:b.members.map(g=>g.name),sources:[...new Set(b.items.map(r=>r.type))],
+        repo:b.repo?.repo,branch:b.repo?.branch,folder:b.repo?.folder,at:b.repo?.codeLog[0].time};
+      setWork(g,answer)
+    }
+  }
+  function setWork(g,answer){
     delete g.progress;
     try{
       const obj=JSON.parse(answer.trim().replace(/^\x60{3}(?:json)?\s*/i,'').replace(/\x60{3}$/,''));
@@ -924,7 +996,7 @@ const mix=(()=>{
       return {path,sha256:v.sha256||hashes[path],base_sha256:v.base_sha256,
         modified_at:v.modified_at||x.code_modified_at,check:x.zip_checks?.[path],summary:plain(v.summary)||goal};
     });
-    if(!goal&&!versions.length&&!done.length&&!todo.length&&!decisions.length&&!values(x.in_progress).length)return nested;
+    if(!discussion.length&&!goal&&!versions.length&&!done.length&&!todo.length&&!decisions.length&&!values(x.in_progress).length)return nested;
     return [{type:'ChatGPT',id:plain(x.chatgpt_project)&&plain(x.task_id)?JSON.stringify([plain(x.chatgpt_project),plain(x.repository),plain(x.task_id),plain(x.source_commit)]):(plain(x.task_id)||title)+'|'+(plain(x.source_commit)||file)+'|'+JSON.stringify(versions)+'|'+goal,
       title,codeTime:x.code_modified_at||x.updated_at,repo:repos.parse(plain(x.repository)),commit:repos.sha(x.source_commit),versions,goal,done,todo,decisions,discussion,rejected,validation,risks:values(x.risks),text:JSON.stringify(x,null,2)},...nested];
   }
@@ -1115,14 +1187,19 @@ const mix=(()=>{
     const rows=[],seen=new Set();
     groups.forEach((g,j)=>{
       const sourceRows=g.items.filter(r=>allowedGPT(r)&&['ChatGPT','OpenCode','Obsidian','로컬'].includes(r.type));
-      const summary=g.analysis&&g.progress;
-      if(summary&&sourceRows.length&&g.items.every(allowedGPT)&&!g.items.some(r=>r.type==='Git'&&r.repoRef?.who==='팀 저장소')){
-        const time=sourceRows.reduce((last,r)=>Math.max(last,epoch(r.updated)||epoch(r.codeTime)||epoch(r.date+'T00:00:00+09:00')),0);
+      const c=g.combined;
+      const repo=c?.repo&&repos.data.find(r=>r.who==='내 저장소'&&r.repo===c.repo&&r.branch===c.branch&&r.folder===c.folder&&r.codeCurrent&&r.codeLog?.[0]?.time===c.at);
+      const members=c?c.names.map(name=>groups.find(x=>x.name===name)):[g];
+      const valid=(!c?.repo||repo)&&members.every(m=>m?.analysis&&m.items.every(allowedGPT)&&(!c||m.combined?.names[0]===c.names[0]));
+      const summary=valid&&g.progress;
+      if(summary&&sourceRows.length){
+        if(c&&c.names[0]!==g.name)return;
+        const time=members.flatMap(m=>m.items).reduce((last,r)=>Math.max(last,epoch(r.updated)||epoch(r.codeTime)||epoch(r.date+'T00:00:00+09:00')),c?.at||0);
         const title=summary.part||summary.goal||g.name;
-        const source=[...new Set(sourceRows.map(r=>r.type))].join(' · ')+' 요약';
+        const source=[...new Set([...(repo?['GitHub']:[]),...(c?.sources||sourceRows.map(r=>r.type))])].join(' · ')+' 요약';
         for(const [active,detail] of [[false,summary.completed],[true,summary.in_progress]]){
           if(!detail||['없음','확인 필요','해당 없음','미확인'].includes(detail.trim()))continue;
-          rows.push({who:hostLabel(),title,active,time,detail:cut(detail,240),context:cut(summary.problem||summary.goal||'',120),source,click:'mix.open('+j+')'})
+          rows.push({who:hostLabel(),title,active,time,combinedRepo:repo,link:repo?repos.link(repo,repo.codeLog[0].commit):'',detail:cut(detail,240),context:cut(summary.problem||summary.goal||'',120),source,click:'mix.open('+j+')'})
         }
         return
       }
@@ -1248,7 +1325,7 @@ const mix=(()=>{
     return JSON.stringify({task:groups[group].name,area:a.area,memo:groups[group].memo,versions:a.current,unresolved:a.warnings,
       sources:items().map(r=>({name:r.title,source:r.type,excerpt:r.text.length>5500?r.text.slice(0,2100)+' … 중간 생략 … '+r.text.slice(-3300):r.text}))},null,2);
   }
-  return {view,progressRows,dashboard,diff,edit,checkUpdates,unsaved,autoSessions,applySession,autoWork,applyWork,existingNames:()=>groups.slice(1).map(g=>g.name),
+  return {view,progressRows,dashboard,diff,edit,checkUpdates,unsaved,autoSessions,applySession,autoWork,applyWork,workPlan,existingNames:()=>groups.slice(1).map(g=>g.name),
     reload(){if(confirm('저장하지 않은 변경을 버리고 최신 업무를 다시 열까?'))location.reload()},
     search(match){return list(groups,(g,i)=>'<button class="item" onclick="closeBox();mix.open('+i+')">'+esc(g.name)+'</button>',g=>match([g.name,g.memo])||g.items.some(r=>match([r.title,r.type])))},
     groupOptions(){return groups.map((g,i)=>'<option '+(group===i?'selected':'')+'>'+esc(g.name)+'</option>').join('')},

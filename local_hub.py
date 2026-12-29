@@ -93,11 +93,15 @@ def ask(kind, content, config=None):
             "completed는 실제로 해낸 조치와 확인된 결과, in_progress는 마지막 기록에서 착수해 진행 중인 작업, "
             "pending은 미착수 과제나 제안, evidence는 판단에 쓴 출처와 근거야. "
             "완료·중단·취소된 작업을 진행 중에 넣지 마. 계획이나 다음 단계만으로 진행 중이라 하지 마. "
+            "GitHub 코드 분석은 저장소 범위이므로 matchedPaths와 업무에 해당하는 내용만 사용해. "
+            "implementation은 코드에서 확인한 구현이고 estimate는 추정이야. checkedAt은 조회 시각이므로 수정 순서에 쓰지 마. "
+            "ChatGPT의 설계안, Obsidian의 결정, OpenCode의 실행 및 테스트 결과와 대조해. 충돌하면 근거와 미확인 사항을 남겨. "
+            "코드상 추정만 있으면 진행 중으로 단정하지 말고 추정이라고 표시해. 차이가 있다는 이유로 오류 해결이나 배포를 단정하지 마. "
             "문서명이나 Git 변경만으로 구현이나 테스트 성공을 단정하지 마. 비밀 값은 출력하지 마."),
         "diff": "두 파일의 실제 변경 차이, 양쪽에서 유지해야 할 로직, 충돌 위험과 검증 방법을 설명해. 코드를 실행하지 마.",
         "classify": "각 기록에 대해 입력 areas 중 한 분야와 구체적인 세부 업무를 정해. 기존 existing의 같은 업무 이름을 우선 사용해. topic에는 분야를 빼고 세부 업무명만 넣어. 시스템명만으로 판단하거나 서로 다른 업무가 섞이면 confident는 false야. JSON 배열만 출력해. 각 원소는 i(입력 정수), area(문자열), topic(문자열), confident(불리언) 필드를 가져.",
         "team_code": (
-            "팀 저장소의 코드를 검토해. records는 경로와 코드 또는 unified diff, history는 예전 업무 이력, previous는 직전 요약이야. "
+            "저장소의 코드를 검토해. records는 경로와 코드 또는 unified diff, history는 예전 업무 이력, previous는 직전 요약이야. "
             "최초 분석은 현재 구현을 설명하고 실제 작업자나 시점을 단정하지 마. 변경 분석은 추가·삭제·수정과 영향을 요약해. "
             "같은 분석의 앞 구간은 합치고, 이전 이력은 배경으로만 활용해. 최신 변경을 우선해. "
             "part는 시스템과 처리 단계, completed는 코드로 확인한 기능이나 변경 사실과 근거 파일명, "
@@ -432,7 +436,8 @@ def analyze_team(root,config,entry,stop,progress):
         raise AnalysisStopped()
     if _read_code(path.with_suffix(".pending")).get("token")!=entry["token"]:
         raise AnalysisPending()
-    result=dict(prior,count=len(staged["sources"]),skipped=staged["skipped"],mode=mode,time=int(time.time()*1000))
+    changed=sorted(p for p in set(before)|set(after) if before.get(p)!=after.get(p))
+    result=dict(prior,paths=changed[:1000],count=len(staged["sources"]),skipped=staged["skipped"],mode=mode,time=int(time.time()*1000))
     if old:
         history=[dict(part=old["answer"]["part"][:100],completed=old["answer"]["completed"][:300]),*history[:3]]
     _store_code(base,dict(token=entry["token"],model=model,sources=after,answer=result,history=history))

@@ -237,6 +237,7 @@ class TeamCodeTests(TestCase):
         entry=self.stage(files)
         result=self.analyze(entry)["results"][0]["answer"]
         self.assertEqual(result["mode"],"변경")
+        self.assertEqual(result["paths"],["src/a.sql","src/auth.py","src/new.py"])
         diff=self.calls[-1]["records"]
         for word in ["-SELECT 1","+SELECT 2","추가","삭제"]:
             self.assertIn(word,diff)
