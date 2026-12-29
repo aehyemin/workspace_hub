@@ -1,27 +1,27 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-034",
+  "task_id": "HUB-035",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "3df38692d17dd640ff866c099403dfbb87b4b2c7",
-  "code_modified_at": "2026-12-29T05:46:12Z",
-  "title": "홈 화면 간소화",
-  "request": "업데이트 탭처럼 간결하게 표시하되 사람별 상세 기록 유지",
+  "source_commit": "861e0e735d0b2b97113321748c4ff087c8e301ca",
+  "code_modified_at": "2026-12-29T05:49:56Z",
+  "title": "홈 정보량 축소",
+  "request": "업데이트에서 변경점을 설명하는 정도의 정보량으로 홈 축소",
   "completed": [
-    "사람별 진행 상황 한 열 목록으로 통합",
-    "기존 관련 기록과 최근 커밋 링크 유지",
-    "새 GitHub 변경 세 곳까지 직접 표시",
-    "중복 ChatGPT 바로가기 제거 및 분석 상태는 자료에서 확인"
+    "사람별 핵심 요약 첫 항목만 기본 표시",
+    "나머지 요약과 관련 기록은 기존 상세에서 확인",
+    "중복 GitHub 변경 목록 제거 및 담당자별 새 변경 표시",
+    "커밋 링크와 실제 커밋 시각 유지"
   ],
   "verified": [
     "Python 테스트 46개",
-    "홈 목록·상세 기록·자료 연결·GitHub 업데이트 UI 회귀 테스트"
+    "홈 표시 항목 수와 상세·업데이트 회귀 테스트"
   ],
   "pending": [
-    "회사 PC에서 배포 적용 및 실제 화면 확인"
+    "회사 PC에서 배포 적용 확인"
   ],
   "sha256": {
-    "index.html": "c06384f7a04cf9cddc5aea2f85f1afc1eb1bce6e228dda9e574624b7d4b0d97d",
-    "index.md": "1a43cc8035916075fc42f695b7b4cd1b9a948dfa2fea60d81562349a16055410",
-    "test_ui.cjs": "4ece02e312d976978bd46e5dc38ba02ee0e4eb1ddb47a152ff602a23d8bd63ee"
+    "index.html": "42c63dd6c91e4e7074581bf0f7ef1571fd894de849f85814c395234a0e69ee1f",
+    "index.md": "7cdc7cb902779f37e6dbe03dffcd20dbac1b87360a56000f6a47c23c42406926",
+    "test_ui.cjs": "52a46b604f5d6aab1f90b0a9ea84ed74f519749c45cfa9021b0743ba7202b1dc"
   }
 }
