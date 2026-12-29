@@ -176,3 +176,128 @@ class WorkspaceTests(TestCase):
                 self.assertFalse(analyze(["stable","new"])[1])
                 self.assertEqual(ask.call_count,2)
                 self.assertNotIn("stable",ask.call_args.args[1])
+
+
+class TeamCodeTests(TestCase):
+    def setUp(self):
+        self.root=self.enter_temp()
+        self.server=hub.make_server(self.root)
+        self.addCleanup(self.server.server_close)
+        self.server.workspace=self.root
+        self.server.auto_analysis=True
+        self.server.config.update(url="https://internal.example/v1/chat/completions",model="test")
+        self.scope=("owner/example","main",["src"])
+        self.calls=[]
+        def ask(kind,payload,config):
+            self.assertEqual(kind,"team_code")
+            self.calls.append(json.loads(payload))
+            return {"answer":json.dumps(dict(part="조회",completed="조회 조건 변경",in_progress=""))}
+        patch=mock.patch.object(local_hub,"ask",side_effect=ask)
+        self.ask=patch.start()
+        self.addCleanup(patch.stop)
+
+    def enter_temp(self):
+        directory=TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        return Path(directory.name)
+
+    def stage(self,files):
+        buf=BytesIO()
+        with ZipFile(buf,"w") as z:
+            for name,value in files.items():
+                z.writestr("repo-main/"+name,value)
+        raw=buf.getvalue()
+        self.assertNotIn("team",hub.repo_snapshot(raw))
+        snap=hub.repo_snapshot(raw,self.server,self.scope)
+        self.assertNotIn("SELECT ",json.dumps(snap))
+        return dict(repo=self.scope[0],branch=self.scope[1],folder="src",token=snap["team"]["src"])
+
+    def analyze(self,entry):
+        job=hub.AnalysisJob(self.server,dict(kind="team_code",entries=[entry]))
+        job.run()
+        return job.status()
+
+    def test_first_then_diff(self):
+        files={"src/a.sql":"SELECT 1","src/b.py":"stable = 7","other/c.py":"outside",
+               "src/.env":"hidden","src/node_modules/m.js":"vendor","src/auth.py":"password='sensitive'",
+               "src/binary.py":b"\x00bad","src/no.txt":"not-code","src/key.py":"-----BEGIN PRIVATE KEY-----"}
+        entry=self.stage(files)
+        result=self.analyze(entry)["results"][0]["answer"]
+        self.assertEqual(result["mode"],"최초")
+        self.assertEqual(result["count"],3)
+        first=self.calls[-1]["records"]
+        self.assertIn("SELECT 1",first)
+        for word in ["outside","hidden","vendor","sensitive","not-code","PRIVATE KEY"]:
+            self.assertNotIn(word,first)
+        self.assertEqual(self.analyze(entry)["cached"],1)
+        self.assertEqual(len(self.calls),1)
+        files["src/a.sql"]="SELECT 2"
+        files["src/new.py"]="print(42)"
+        del files["src/auth.py"]
+        entry=self.stage(files)
+        result=self.analyze(entry)["results"][0]["answer"]
+        self.assertEqual(result["mode"],"변경")
+        diff=self.calls[-1]["records"]
+        for word in ["-SELECT 1","+SELECT 2","추가","삭제"]:
+            self.assertIn(word,diff)
+        self.assertNotIn("stable",diff)
+        self.assertEqual(self.calls[-1]["previous"]["part"],"조회")
+        self.assertEqual(len(self.calls),2)
+
+    def test_failure_and_stale(self):
+        old=self.stage({"src/q.py":"a=1"})
+        self.analyze(old)
+        entry=self.stage({"src/q.py":"a=2"})
+        self.assertEqual(self.analyze(old)["waiting"],1)
+        with mock.patch.object(local_hub,"ask",return_value={"answer":"bad"}):
+            self.assertEqual(self.analyze(entry)["failed"],1)
+        self.assertEqual(self.analyze(entry)["failed"],0)
+        self.assertIn("-a=1",self.calls[-1]["records"])
+        removed=self.stage({"README.md":"empty"})
+        self.assertEqual(self.analyze(removed)["results"][0]["answer"]["count"],0)
+        self.assertIn("삭제",self.calls[-1]["records"])
+
+    def test_resume(self):
+        entry=self.stage({"src/a.py":"x=1\n"*6000})
+        ask=self.ask.side_effect
+        def interrupt(kind,payload,config):
+            if len(self.calls)==1:
+                raise RuntimeError()
+            return ask(kind,payload,config)
+        with mock.patch.object(local_hub,"ask",side_effect=interrupt):
+            self.assertEqual(self.analyze(entry)["failed"],1)
+        self.assertEqual(self.analyze(entry)["failed"],0)
+        self.assertEqual([c["segment"] for c in self.calls],[1,2,3])
+
+    def test_host_snapshot_and_public_refresh(self):
+        from urllib.request import Request, urlopen
+        from urllib.parse import quote
+        import threading
+        import time
+        server=self.server
+        t=threading.Thread(target=server.serve_forever,daemon=True)
+        t.start()
+        self.addCleanup(server.shutdown)
+        def post(path,data,**extra):
+            base="http://"+server.host
+            headers={"Origin":base,"X-Hub-Key":server.key,**extra}
+            req=Request(base+path,data if isinstance(data,bytes) else json.dumps(data).encode(),headers)
+            with urlopen(req,timeout=5) as resp:
+                return json.load(resp)
+        buf=BytesIO()
+        with ZipFile(buf,"w") as z:
+            z.writestr("repo-main/src/test.sql","SELECT 1")
+        raw=buf.getvalue()
+        token=post("/snapshot",raw,**{"X-Team-Code":quote(json.dumps(["owner/example","main","src"]))})["team"]["src"]
+        repo=dict(repo="owner/example",branch="main")
+        with mock.patch.object(hub,"public_repos",return_value=["owner/example@main"]), mock.patch.object(hub.updater,"repo_download",return_value=raw):
+            snap=post("/public-repos",dict(repo,teamFolders=["src"]))
+        self.assertEqual(token,snap["team"]["src"])
+        result=post("/auto-analysis",dict(kind="team_code",entries=[dict(repo,folder="src",token=token)]))
+        for _ in range(100):
+            if result["done"]:
+                break
+            time.sleep(.01)
+            result=post("/auto-analysis",dict(job=result["job"]))
+        self.assertEqual(result["results"][0]["answer"]["count"],1)
+        self.assertNotIn("SELECT",json.dumps(result))

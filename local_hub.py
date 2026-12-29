@@ -96,6 +96,14 @@ def ask(kind, content, config=None):
             "문서명이나 Git 변경만으로 구현이나 테스트 성공을 단정하지 마. 비밀 값은 출력하지 마."),
         "diff": "두 파일의 실제 변경 차이, 양쪽에서 유지해야 할 로직, 충돌 위험과 검증 방법을 설명해. 코드를 실행하지 마.",
         "classify": "각 기록에 대해 입력 areas 중 한 분야와 구체적인 세부 업무를 정해. 기존 existing의 같은 업무 이름을 우선 사용해. topic에는 분야를 빼고 세부 업무명만 넣어. 시스템명만으로 판단하거나 서로 다른 업무가 섞이면 confident는 false야. JSON 배열만 출력해. 각 원소는 i(입력 정수), area(문자열), topic(문자열), confident(불리언) 필드를 가져.",
+        "team_code": (
+            "팀 저장소의 코드를 검토해. records는 경로와 코드 또는 unified diff, history는 예전 업무 이력, previous는 직전 요약이야. "
+            "최초 분석은 현재 구현을 설명하고 실제 작업자나 시점을 단정하지 마. 변경 분석은 추가·삭제·수정과 영향을 요약해. "
+            "같은 분석의 앞 구간은 합치고, 이전 이력은 배경으로만 활용해. 최신 변경을 우선해. "
+            "part는 시스템과 처리 단계, completed는 코드로 확인한 기능이나 변경 사실과 근거 파일명, "
+            "in_progress는 미완성 구현이나 구체적 TODO로 뒷받침되는 진행 추정과 그 이유야. 근거가 약하면 빈 문자열로 둬. "
+            "삭제된 코드와 끝난 작업을 진행 중으로 쓰지 마. 실행 성공, 배포나 테스트 완료를 추정하지 마. "
+            "세 필드를 각각 300자 이내 한국어 문자열로 한 JSON 객체만 출력해. 코드 원문과 비밀 값은 출력하지 마."),
         "repo": "ZIP 간 변경 파일명과 상태만 제공된다. 업무 분야, 변경 범위, 주의해서 검토할 파일과 테스트 항목을 정리해. 파일명에서 구현 내용이나 완료 여부를 단정하지 마.",
         "flow": "DataStage Flow를 검토해. 읽을 수 있는 단계와 실제 연결, 버전별 설정 차이, 데이터 품질 영향과 검증할 항목을 구분해. 키 이름만으로 값이나 연결을 지어내지 마.",
         "context": "업무 분야, 목적과 배경, 실제 수정한 내용, 근거가 있는 최신 파일별 상태, 미확정 사항, 다음 할 일을 정리해. 대화 시각을 수정 시각으로 쓰지 마. 검증 결과를 구현과 구분해. 결정의 근거를 출처별로 짚고 정보가 충돌하면 확인이 필요하다고 표시해."
@@ -170,7 +178,7 @@ def state(root, raw=b"", shared=False):
         Path(stream.name).unlink(missing_ok=True)
     return dict(revision=hashlib.sha256(content).hexdigest(), handoffs=handoff.sync(root,data["groups"],request.get("plans",{})))
 
-# Host-only, resumable analysis. Only summaries and fingerprints are cached.
+# Host-only, resumable analysis. Conversation cache stores only summaries and fingerprints.
 def _json(value):
     return json.dumps(value,ensure_ascii=False,separators=(",",":"),sort_keys=True)
 
@@ -296,3 +304,137 @@ def analyze_cached(root,config,kind,identity,units,meta,stop,progress,restore=Fa
         finally:
             Path(f.name).unlink(missing_ok=True)
     return prior,False
+
+
+def _code_path(root, scope):
+    folder=root/".hub-analysis"
+    if not local_file(root) or any((p/".git").exists() for p in (root,*root.parents)):
+        raise ValueError("storage")
+    folder.mkdir(exist_ok=True,mode=0o700)
+    if not local_file(folder):
+        raise ValueError("storage")
+    return folder/("team-"+_digest(scope))
+
+
+def _store_code(path,data):
+    import tempfile
+    with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as f:
+        temp=Path(f.name)
+        try:
+            f.write(_json(data).encode())
+        except BaseException:
+            f.close()
+            temp.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(temp,path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def _read_code(path):
+    if not path.exists():
+        return {}
+    if not local_file(path) or path.stat().st_size>96*1024*1024:
+        raise ValueError("storage")
+    return json.loads(path.read_text("utf8"))
+
+
+def stage_code(root,scope,sources,skipped,present):
+    path=_code_path(root,scope).with_suffix(".pending")
+    token=_digest([scope,sources,skipped,present])
+    if _read_code(path).get("token")!=token:
+        _store_code(path,dict(token=token,sources=sources,skipped=skipped,present=present))
+    return token
+
+
+def _code_parts(before,after):
+    from difflib import unified_diff
+    buf=""
+    for path in sorted(set(before)|set(after)):
+        if before.get(path)==after.get(path):
+            continue
+        if path not in before:
+            operation,text="추가",after[path]
+        elif path not in after:
+            operation,text="삭제",before[path]
+        else:
+            operation="수정"
+            text="\n".join(unified_diff(before[path].splitlines(),after[path].splitlines(),
+                                       "old","new",n=3,lineterm=""))
+        offset=0
+        while offset<len(text):
+            chunk=text[offset:offset+10000]
+            while len(_json(chunk))>13000:
+                chunk=chunk[:len(chunk)//2]
+            unit=_json(dict(path=path,action=operation,offset=offset,code=chunk))+"\n"
+            offset+=len(chunk)
+            if buf and len(buf)+len(unit)>12000:
+                yield buf
+                buf=""
+            buf+=unit
+    if buf:
+        yield buf
+
+
+def analyze_team(root,config,entry,stop,progress):
+    import re
+    import time
+    scope=[entry["repo"],entry["branch"],entry["folder"]]
+    path=_code_path(root,scope)
+    staged=_read_code(path.with_suffix(".pending"))
+    if not staged or staged["token"]!=entry["token"]:
+        raise AnalysisPending()
+    after=staged["sources"]
+    base=path.with_suffix(".json")
+    old=_read_code(base)
+    model=_digest([config["url"],config["model"]])
+    if old.get("model")!=model:
+        old={}
+    before=old.get("sources",{})
+    if before==after:
+        return dict(old.get("answer",{}),count=len(after),skipped=staged["skipped"]),True
+    # A limit or unreadable file is not proof of a deletion.
+    missing=set(before)-set(after)
+    if missing:
+        existing=set(staged["present"])
+        missing={p for p in missing if p in existing}
+        after={**{p:before[p] for p in missing},**after}
+    parts=list(_code_parts(before,after))
+    if not parts:
+        return dict(old.get("answer",{}),count=len(staged["sources"]),skipped=staged["skipped"]),True
+    mode="변경" if old else "최초"
+    checkpoint=path.with_suffix(".partial")
+    key=_digest([model,old.get("token"),staged["token"]])
+    saved=_read_code(checkpoint)
+    prior=old.get("answer",{})
+    history=old.get("history",[])
+    start=0
+    if saved.get("key")==key:
+        start,prior=saved["index"],saved["answer"]
+    for i in range(start,len(parts)):
+        if stop.is_set():
+            raise AnalysisStopped()
+        progress(i,i+1,len(parts))
+        payload=_json(dict(repository=scope,mode=mode,history=history if not i else [],previous=prior,segment=i+1,total=len(parts),records=parts[i]))
+        raw=ask("team_code",payload,config)["answer"]
+        try:
+            raw=re.sub(r"^\s*<think>.*?</think>","",raw,flags=re.S).strip()
+            obj=json.loads(re.sub(r"^```(?:json)?\s*|\s*```$","",raw,flags=re.I))
+            answer={k:obj[k].strip() for k in ("part","completed","in_progress")}
+            if not answer["completed"] or any(len(v)>1200 for v in answer.values()):
+                raise InvalidSummary()
+        except (ValueError,KeyError,TypeError,AttributeError) as exc:
+            raise InvalidSummary() from exc
+        prior=answer
+        _store_code(checkpoint,dict(key=key,index=i+1,answer=prior))
+    if stop.is_set():
+        raise AnalysisStopped()
+    if _read_code(path.with_suffix(".pending")).get("token")!=entry["token"]:
+        raise AnalysisPending()
+    result=dict(prior,count=len(staged["sources"]),skipped=staged["skipped"],mode=mode,time=int(time.time()*1000))
+    if old:
+        history=[dict(part=old["answer"]["part"][:100],completed=old["answer"]["completed"][:300]),*history[:3]]
+    _store_code(base,dict(token=entry["token"],model=model,sources=after,answer=result,history=history))
+    checkpoint.unlink(missing_ok=True)
+    return result,False

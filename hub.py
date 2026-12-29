@@ -260,8 +260,17 @@ def public_repos(server, key=None, enabled=False):
     return current
 
 
-def repo_snapshot(raw):
+def repo_snapshot(raw,server=None,team=None):
     snap=notes.snapshot(raw)
+    if server and team and server.auto_analysis and server.workspace:
+        name,branch,folders=team
+        if not isinstance(folders,list) or not all(isinstance(x,str) for x in folders):
+            raise ValueError("folders")
+        snap["team"]={}
+        for folder in dict.fromkeys(folders):
+            sources,skipped=notes.team_sources(raw,folder)
+            present=sorted(p for p in snap["files"] if not folder or p.startswith(folder+"/"))
+            snap["team"][folder]=local_hub.stage_code(server.workspace,[name,branch,folder],sources,skipped,present)
     try:
         snap["reviews"]=notes.review_zip(raw)
     except (ValueError,TypeError,RecursionError,AttributeError):
@@ -278,7 +287,7 @@ class AnalysisJob:
         self.kind=payload.get("kind")
         self.scope=(getattr(server,"gpt_project",""),getattr(server,"local_analysis",False))
         self.entries=payload.get("entries")
-        if self.kind not in ("session_summary","work_summary") or not isinstance(self.entries,list):
+        if self.kind not in ("session_summary","work_summary","team_code") or not isinstance(self.entries,list):
             raise ReaderError("분석 대상을 확인해.")
         self.areas=payload.get("areas",[])
         self.existing=payload.get("existing",[])
@@ -304,6 +313,10 @@ class AnalysisJob:
         self.progress=f"{start+1}~{end} / {total} 구간"
 
     def one(self,entry):
+        if self.kind=="team_code":
+            answer,cached=local_hub.analyze_team(self.root,self.config,entry,self.stop,self.advance)
+            self.cached+=int(cached)
+            return answer
         name=entry["name"]
         if not isinstance(name,str):
             raise ValueError()
@@ -520,14 +533,19 @@ class Handler(BaseHTTPRequestHandler):
                         except Exception as exc:
                             raise ReaderError(updater.download_error(exc,self.server.windows_proxy)+" · ZIP 선택으로도 갱신할 수 있어.") from None
                         try:
-                            rows=repo_snapshot(raw)
+                            rows=repo_snapshot(raw,self.server,(name,branch,req.get("teamFolders")) if req.get("teamFolders") else None)
                         except ValueError:
                             raise ReaderError("저장소 ZIP을 확인해. 기존 기록은 유지했어.") from None
                     else:
                         raise ReaderError("호스트에서 자동 조회를 먼저 켜 줘.")
             elif self.path == "/snapshot":
                 try:
-                    rows = repo_snapshot(self.rfile.read(length))
+                    team=None
+                    if not shared and self.headers.get("X-Team-Code"):
+                        from urllib.parse import unquote
+                        name,branch,folder=json.loads(unquote(self.headers["X-Team-Code"]))
+                        team=(name,branch,[folder])
+                    rows = repo_snapshot(self.rfile.read(length),self.server,team)
                 except ValueError:
                     raise ReaderError("ZIP 형식과 크기를 확인해. 압축 해제 기준 최대 256MB, 2만 파일까지 지원해.") from None
             elif self.path == "/gpt-zip":

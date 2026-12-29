@@ -226,6 +226,8 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
      if(url==='/public-repos')return [];
      if(url==='/auto-analysis'){
        const p=JSON.parse(opts.body);requests.push(p);
+       if(p.kind==='team_code')return {done:true,job:'code',processed:1,total:1,cached:0,results:[{index:0,
+        answer:{count:1,mode:'최초',part:'데이터 입력',completed:'기존 중복 검사 확인',in_progress:'빈 값 처리 TODO',time:12345}}]};
        return {done:true,job:'abc',processed:1,total:1,cached:0,results:[{index:0,answer:p.kind==='session_summary'?
         {area:'공통코드',topic:'판별',goal:'분석',confident:true,result:'확인'}:JSON.stringify({part:'원천 조회',goal:'처리 개선',problem:'시간 초과',completed:'종합 결과',in_progress:'조회 성능 테스트',pending:'다음 단계'})}]};
      }
@@ -270,7 +272,26 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert.equal(requests.length,8);await ui.reader.watchLocal();assert.equal(requests.length,8);
  ui.reader.includeLocal=()=>false;
  assert(!JSON.stringify(m.autoWork()).includes('changed memo'));
- console.log('Project filter and incremental sync OK');
+ const repos=ev('repos'),repo={repo:'owner/test',who:'팀 저장소',branch:'main',person:'김담당'};
+ repos.data.push(repo);
+ const snap={files:{'a.py':'hash'},team:{'':'t1'},commit:'f'.repeat(40)};
+ repos.applySnapshot(repo,snap,'test.zip');
+ await ui.reader.analyzeCode();
+ assert.equal(requests[8].kind,'team_code');
+ assert.equal(requests[8].entries[0].token,'t1');
+ ev('go(0)');
+ for(const t of ['김담당','추정 · 데이터 입력','기존 중복 검사 확인','빈 값 처리 TODO','commit/'+snap.commit])assert(get('article').innerHTML.includes(t),t);
+ repos.applySnapshot(repo,snap,'test.zip');
+ assert.equal(repos.codeJobs().length,0);
+ repos.applySnapshot(repo,{...snap,files:{'a.py':'hash2'},team:{'':'t2'}},'second.zip');
+ repos.applyCode(requests[8].entries[0],{completed:'오래된 분석',time:12346});
+ assert.equal(repos.codeJobs().length,1);
+ repos.applyCode(repos.codeJobs()[0],{count:1,mode:'변경',part:'데이터 입력',completed:'빈 값 검사 추가',in_progress:'',time:12347});
+ ev('go(0)');
+ assert(get('article').innerHTML.includes('빈 값 검사 추가'));
+ assert(!get('article').innerHTML.includes('빈 값 처리 TODO'));
+ assert(!get('article').innerHTML.includes('오래된 분석'));
+ console.log('Project filter, team code and incremental sync OK');
 })();
 
 // HTTP is explicit. Preview the scope before starting, without sending TLS paths.

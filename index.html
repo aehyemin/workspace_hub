@@ -344,6 +344,25 @@ function overview(){
 // Real records stay in memory. The example never participates in a live comparison.
 const repos=(()=>{
   const data=[];
+  const staged=new WeakMap(),processed=new WeakMap();
+  function codeJobs(){
+    return data.filter(r=>r.who==='팀 저장소'&&staged.has(r)).map(r=>({
+      repo:r.repo,branch:r.branch,folder:r.folder||'',token:staged.get(r)
+    }))
+  }
+  function applyCode(entry,answer){
+    for(const r of data){
+      if(r.who!=='팀 저장소'||r.repo!==entry.repo||r.branch!==entry.branch||(r.folder||'')!==entry.folder||staged.get(r)!==entry.token)continue;
+      staged.delete(r);processed.set(r,entry.token);delete r.codePrevious;r.codeCurrent=!!(answer.completed&&answer.count);
+      r.codeStatus=answer.count+'개 코드 파일 분석'+(answer.skipped?' · 제외 '+answer.skipped+'개':'');
+      if(!answer.completed){r.codeStatus='분석 가능한 코드 없음'+(answer.skipped?' · 제외 '+answer.skipped+'개':'');continue}
+      const log=r.codeLog||[];
+      if(log[0]?.time!==answer.time){
+        r.codeLog=[{...answer,person:r.person||'',commit:r.commit},...log].slice(0,30);
+        if(r.history?.length&&answer.mode==='변경')r.history[0].summaryTime=answer.time
+      }
+    }
+  }
   function parse(s){
     const m=/^(?:https:\/\/github\.com\/)?([a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+?)(?:\.git)?\/?$/.exec(s.trim());
     return m&&!['.','..'].includes(m[1].split('/')[1])?m[1]:'';
@@ -400,6 +419,19 @@ const repos=(()=>{
       }
       r.answer='';r.changes=changes;r.first=!r.files;r.files=next;r.file=name;r.commit=snap.commit||'';
     }
+    const token=snap.team?.[r.folder||''];
+    if(r.who==='팀 저장소'){
+      if(typeof token==='string'&&processed.get(r)===token){
+        staged.delete(r);
+        if(r.codePrevious){r.codeStatus=r.codePrevious;r.codeCurrent=!!r.codeLog?.[0]?.count;delete r.codePrevious}
+      }else if(typeof token==='string'){
+        if(!staged.has(r))r.codePrevious=r.codeStatus||'';r.codeCurrent=false;
+        staged.set(r,token);
+        r.codeStatus='코드 분석 대기'
+      }else if(changes.length||r.first){
+        staged.delete(r);processed.delete(r);r.codeCurrent=false;r.codeStatus='호스트에서 자동 분석을 켜고 ZIP을 다시 불러와.'
+      }
+    }
     errors.delete(key(r));
     mix.syncRepo(r,snap.reviews);
     return changes.length;
@@ -412,9 +444,10 @@ const repos=(()=>{
     if(r.loading)return;
     r.loading=true;
     try{
-      const snap=await reader.input('/snapshot',file);
+      const snap=await reader.input('/snapshot',file,r.who==='팀 저장소'?[r.repo,r.branch,r.folder||'']:null);
       if(data[i]!==r)return;
       const first=!r.files,count=applySnapshot(r,snap,file.name);
+      if(staged.has(r))reader.analyzeCode();
       render();toast((first?'첫 ZIP 등록':'변경 파일 '+count+'개')+' · 업데이트에 반영')
     }catch(e){toast(e.message)}finally{r.loading=false}
   }
@@ -426,7 +459,7 @@ const repos=(()=>{
     try{
       approved=await reader.input('/public-repos',JSON.stringify({repo:r.repo,branch:r.branch,enabled}));
       errors.delete(key(r));render();
-      if(enabled){await poll(false,key(r));render()}
+      if(enabled){await poll(false,key(r));reader.analyzeCode();render()}
     }catch(e){toast(e.message)}
   }
   async function poll(init=false,only=''){
@@ -440,7 +473,7 @@ const repos=(()=>{
         const r=data.find(x=>key(x)===k);
         if(!r)continue;
         try{
-          const snap=await reader.input('/public-repos',JSON.stringify({repo:r.repo,branch:r.branch}));
+          const snap=await reader.input('/public-repos',JSON.stringify({repo:r.repo,branch:r.branch,teamFolders:data.filter(x=>key(x)===k&&x.who==='팀 저장소').map(x=>x.folder||'')}));
           if(!approved.includes(k))continue;
           for(const x of data.filter(x=>key(x)===k&&!x.loading)){
             const before=x.files;
@@ -476,7 +509,9 @@ const repos=(()=>{
       ${summary?'<p>'+esc(summary)+'</p>':''}
       ${!compact&&r.changes?.length?'<details><summary>변경 파일 전체</summary>'+r.changes.map(([n,t])=>'<p>'+badge(esc(t))+' '+esc(n)+'</p>').join('')+'</details>':''}
       <div class="flex">${link(r)}${manage?'<button class="link right" onclick="repos.form('+i+')">수정</button>':''}</div>
-      ${!compact&&!window.teamView&&r.changes?.length?'<button class="outline" onclick="repos.review('+i+')">변경 내용 검토 요청</button>':''}
+      ${r.who==='팀 저장소'&&r.codeStatus?'<p class="sub">'+esc(r.codeStatus)+'</p>':''}
+      ${!compact&&r.who==='팀 저장소'&&r.codeCurrent&&r.codeLog?.length?'<p><b>'+esc(r.codeLog[0].part)+'</b> · '+esc(r.codeLog[0].completed)+'</p>':''}
+      ${!compact&&r.who!=='팀 저장소'&&!window.teamView&&r.changes?.length?'<button class="outline" onclick="repos.review('+i+')">변경 내용 검토 요청</button>':''}
       ${!compact&&r.answer?'<pre>'+esc(r.answer)+'</pre>':''}
       ${!compact?'<p class="sub">'+esc(r.file||'')+(r.commit||!r.file?'':' · 커밋 번호가 없어 이력만 표시')+'</p>':''}</section>`
     }).join('')
@@ -486,7 +521,7 @@ const repos=(()=>{
     if(selected)return link({...selected,commit:''},r.commit||r.linkedCommit);
     return r.repo?link({repo:r.repo},r.commit):'';
   }
-  return {form,save,load,poll,toggle,applySnapshot,errors,cards,searchFiles,fileList,link,parse,sha,recordLink,data,
+  return {codeJobs,applyCode,form,save,load,poll,toggle,applySnapshot,errors,cards,searchFiles,fileList,link,parse,sha,recordLink,data,
     review(i){localDesk.review('repo',i)},
     preview(i){const r=data[i];return JSON.stringify({area:r.area,folder:r.folder,changes:r.changes?.slice(0,250),commit:r.commit},null,2)}
   };
@@ -558,7 +593,17 @@ function activityRows(){
   for(const [i,t] of tasks.entries())if(t[3]&&!isSample(t))rows.push({who:hostLabel(),title:t[0],detail:'완료 표시',source:'할 일',click:'taskInfo('+i+')'});
   for(const r of repos.data){
     const history=r.history?.length?r.history:r.changes?.length?[{files:r.changes,count:r.changes.length,commit:r.commit}]:[];
+    const log=r.who==='팀 저장소'?r.codeLog||[]:[];
+    for(const [i,a] of log.entries()){
+      const item={who:a.person||assignee(r),title:a.part||r.folder||r.repo,time:a.time,
+        link:repos.link({...r,commit:''},a.commit),source:r.repo+' · '+(a.mode==='최초'?'기존 코드 분석':'코드 변경 분석')};
+      rows.push({...item,detail:a.completed});
+      if(!i&&r.codeCurrent&&a.count&&a.in_progress&&!['없음','해당 없음','미확인','확인 필요'].includes(a.in_progress)){
+        rows.push({...item,active:true,title:'추정 · '+item.title,detail:a.in_progress})
+      }
+    }
     for(const h of history){
+      if(h.summaryTime&&log.some(a=>a.time===h.summaryTime))continue;
       const detail=h.files.slice(0,3).map(([p,change])=>change+' '+p).join(' · ');
       rows.push({who:h.person||assignee(r),title:(r.folder?r.folder+' · ':'')+r.repo+' · '+h.count+'개 파일 변경',detail,source:'GitHub 변경 확인',time:h.time,link:repos.link({...r,commit:''},h.commit)})
     }
@@ -674,6 +719,7 @@ const mix=(()=>{
   function workInput(g){
     const sources=[];
     for(const r of g.items.filter(allowedGPT)){
+      if(r.type==='Git'&&r.repoRef?.who==='팀 저장소')continue;
       if(r.type==='OpenCode'){
         if(!r.insight)return null;
         sources.push(JSON.stringify({source:r.type,title:r.title,updated:r.updated,analysis:r.insight}));

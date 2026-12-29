@@ -179,3 +179,47 @@ def snapshot(data):
             return dict(files=result,commit=commit)
     except (BadZipFile, RuntimeError, OSError, EOFError) as exc:
         raise ValueError("Invalid archive") from exc
+
+
+# Only inspect source files. Nothing from an archive becomes a filesystem path.
+_CODE = set("py pyw sql ddl dml sh bash ps1 bat cmd js mjs cjs ts jsx tsx vue html css java kt scala go rs c h cpp hpp cs rb php r lua swift groovy pl dart sass scss".split())
+_SKIP = set("vendor node_modules dist target build __pycache__ venv out coverage generated".split())
+_PRIVATE = re.compile(r"(?i)password|passwd|pwd\b|secret|api[_-]?key|access[_-]?key|token|authorization|bearer\s|://[^/\s]+:[^/\s]+@|gh[pousr]_|github_pat_|sk-[\w-]{12,}|AKIA[A-Z0-9]{16}")
+
+
+def team_sources(raw, folder):
+    from io import BytesIO
+    sources, skipped, used = {}, 0, 0
+    # Called only after snapshot() validates the archive and expanded size.
+    with ZipFile(BytesIO(raw)) as z:
+        files = [f for f in z.infolist() if not f.is_dir()]
+        strip = len({f.filename.split("/")[0] for f in files}) == 1 and all("/" in f.filename for f in files)
+        for f in sorted(files, key=lambda item:item.filename):
+            path = f.filename.split("/",1)[1] if strip else f.filename
+            if folder and not path.startswith(folder+"/"):
+                continue
+            parts = path.lower().split("/")
+            name = parts[-1]
+            if name.rsplit(".",1)[-1] not in _CODE and name not in ("dockerfile","makefile"):
+                continue
+            if (any(x.startswith(".") or x in _SKIP for x in parts) or
+                    name.endswith((".min.js",".min.css")) or _PRIVATE.search(name) or
+                    len(path)>500 or f.file_size>512*1024 or used+f.file_size>8*1024*1024 or
+                    stat.S_ISLNK(f.external_attr >> 16)):
+                skipped += 1
+                continue
+            content = z.read(f)
+            try:
+                text = content.decode("utf-8-sig")
+            except UnicodeError:
+                try:
+                    text = content.decode("cp949")
+                except UnicodeError:
+                    skipped += 1
+                    continue
+            if "\x00" in text or "PRIVATE KEY-----" in text or not text.strip():
+                skipped += 1
+                continue
+            sources[path] = "\n".join("[보안 정보 제외]" if _PRIVATE.search(line) else line for line in text.splitlines())
+            used += f.file_size
+    return sources, skipped

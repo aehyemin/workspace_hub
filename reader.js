@@ -7,8 +7,10 @@ window.reader = (() => {
   const limit = 30;
   const active = () => page === 2 && filter === 1;
 
-  async function input(path,body){
-    const res = await fetch(path,{method:'POST',headers:{'X-Hub-Key':key},body});
+  async function input(path,body,team){
+    const headers={'X-Hub-Key':key};
+    if(team&&!window.teamView&&config?.autoAnalysis)headers['X-Team-Code']=encodeURIComponent(JSON.stringify(team));
+    const res = await fetch(path,{method:'POST',headers,body});
     const data = await res.json();
     if(!res.ok)throw Error(data.error || '입력 파일을 확인해.');
     return data;
@@ -197,9 +199,9 @@ window.reader = (() => {
       '<small>'+esc(c.keyWarning||'키를 바꾸려면 새 키를 입력해. 저장한 키는 화면에 다시 표시하지 않아.')+'</small>'+
       '<label><input style="width:auto" type="checkbox" name="clear"> 현재 주소의 저장된 키 삭제</label>'+
       input('사내 CA 인증서 경로 · 선택','ca')+
-      '<label><input type="checkbox" name="autoAnalysis" '+(c.autoAnalysis?'checked':'')+'> 사내 모델로 대화 자동 분석</label>'+
+      '<label><input type="checkbox" name="autoAnalysis" '+(c.autoAnalysis?'checked':'')+'> 사내 모델로 대화와 팀 코드 자동 분석</label>'+
       '<label><input style="width:auto" type="checkbox" name="localAnalysis" '+(c.localAnalysis?'checked':'')+'> 연결한 메모 본문과 문서 정보도 사내 AI에 포함</label>'+
-      '<p class="sub">처음에는 연결된 모든 OpenCode 대화 원문을 분석해. 이후 변경을 감지하면 추가·변경분을 분석해. 업무 종합 시 연결된 GPT 작업 기록과 Git 변경 목록도 위 게이트웨이에 보내. 요약은 허브 자료 폴더에 저장해.</p>'+
+      '<p class="sub">처음에는 연결된 모든 OpenCode 대화 원문을 분석해. 이후 변경을 감지하면 추가·변경분을 분석해. 업무 종합 시 연결된 GPT 작업 기록과 Git 변경 목록도 위 게이트웨이에 보내. 팀 저장소는 첫 조회 때 지원하는 코드 본문을 보내고 이후에는 변경 부분과 이전 요약을 보내. 비교용 코드와 요약은 허브 자료 폴더에 저장해.</p>'+
       '<button type="button" class="outline" onclick="reader.test()">저장된 모델 연결 확인</button><p id="testStatus"></p></details><details class="fold"><summary>허브 자동 업데이트</summary><label><input type="checkbox" style="width:auto" name="windowsProxy" '+(c.windowsProxy?'checked':'')+'> Windows 프록시 인증 사용 (407)</label><p class="sub">회사에서 관리하는 Windows 프록시에서만 켜줘. 허브 업데이트와 공개 저장소 자동 조회에 현재 로그인 계정을 사용해. 별도의 비밀번호 입력은 없어. 아래에서 설정을 저장한 뒤 연결을 확인해.</p>'+
       '<label><input type="checkbox" style="width:auto" name="autoUpdate" '+(c.autoUpdate?'checked':'')+'> GitHub에서 새 버전 다운로드 후 자동 재시작</label><p class="sub">호스트 탭에서 시작할 때, 10분마다, 전체 새로고침 때 공개 저장소 aehyemin/workspace_hub의 main ZIP을 확인해. 팀 공유 중이거나 저장하지 않은 작업이 있으면 적용을 보류해.</p>'+
       '<p class="sub">업무 변경은 먼저 저장해. 폴더 변경 시 기존 파일을 이동하지 않아.</p></details><button class="primary">연결 설정 저장 후 다시 열기</button> </form>'+
@@ -215,7 +217,7 @@ window.reader = (() => {
   async function configure(form){
     if(running)return toast('홈에서 분석을 중지한 후 설정을 변경해.');
     const values=Object.fromEntries(new FormData(form));
-    const note=values.autoAnalysis?'자동 분석에 사용할 서버와 모델을 확인해.\n'+values.url+' · '+values.model+'\n연결된 대화 원문과 GPT 기록, Git 변경 목록이 이 서버로 전송돼.\n':'';
+    const note=values.autoAnalysis?'자동 분석에 사용할 서버와 모델을 확인해.\n'+values.url+' · '+values.model+'\n연결된 대화 원문과 GPT 기록, Git 변경 목록, 팀 저장소 코드와 변경 내용이 이 서버로 전송돼.\n':'';
     if(!confirm(note+(values.autoAnalysis&&values.localAnalysis?'연결한 메모 본문과 문서 경로·크기·수정 시각도 사내 AI에 전송해.\n':'')+'저장하지 않은 업무 변경은 사라져. 설정을 적용하고 다시 열까?'))return;
     try{await input('/settings',JSON.stringify(values));location.reload()}catch(e){toast(e.message)}
   }
@@ -308,11 +310,11 @@ window.reader = (() => {
     running=true;stopRequested=false;
     const report=[];
     try{
-      for(const kind of ['session_summary','work_summary']){
+      for(const kind of ['team_code','session_summary','work_summary']){
         const sessions=kind==='session_summary';
-        const entries=sessions?mix.autoSessions():mix.autoWork();
+        const entries=kind==='team_code'?repos.codeJobs():sessions?mix.autoSessions():mix.autoWork();
         if(!entries.length)continue;
-        const label=sessions?'1단계 대화 요약':'2단계 업무 요약';
+        const label=kind==='team_code'?'팀 코드 분석':sessions?'1단계 대화 요약':'2단계 업무 요약';
         const start=Date.now();
         showModelStatus((restore?'이전 분석 확인 중':'AI 요약 중')+' · '+label+' '+entries.length+'건');
         const payload={kind,restore,entries,areas:[],existing:[]};
@@ -326,7 +328,8 @@ window.reader = (() => {
         jobKey='';
         for(const result of state.results){
           const entry=entries[result.index];
-          if(sessions)mix.applySession(entry,result.answer);
+          if(kind==='team_code')repos.applyCode(entry,result.answer);
+          else if(sessions)mix.applySession(entry,result.answer);
           else mix.applyWork(entry,result.answer);
         }
         report.push(label+' '+(state.results.length-state.cached)+'건 분석 · '+state.cached+'건 재사용'+
@@ -406,7 +409,7 @@ window.reader = (() => {
       if(manual)toast(summary+(updateIssue?' · 허브 업데이트 오류는 설정에서 확인':''))
     }catch(e){syncStatus('자동 연결 확인 필요 · '+e.message)}
     finally{syncing=false}
-    if(config?.autoAnalysis&&(manual||!stopRequested&&(opening||changed||git||local&&config.localAnalysis))){
+    if(config?.autoAnalysis&&(manual||!stopRequested&&(opening||changed||git||full&&repos.codeJobs().length||local&&config.localAnalysis))){
       await runAnalysis(false)
     }
   }
@@ -455,7 +458,7 @@ window.reader = (() => {
     else show();
   }
   return {
-    includeLocal:()=>!!config?.localAnalysis,gptProject:()=>config?.gptProject??window.importProject??'',watchLocal,
+    analyzeCode:()=>runAnalysis(false),includeLocal:()=>!!config?.localAnalysis,gptProject:()=>config?.gptProject??window.importProject??'',watchLocal,
     analysisPanel,stopAnalysis,remaining,input,setup,sync,updateIssue:()=>updateIssue,syncStatus:()=>summary,isSyncing:()=>syncing,checkUpdate,install,panel,configure,team,protocol,probe,test,connect(){if(current&&!error&&!busy)mix.attachSession(current,messages)},
     refresh(){
       if(window.teamView)return mix.reload();
