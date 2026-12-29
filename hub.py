@@ -287,7 +287,7 @@ class AnalysisJob:
         self.kind=payload.get("kind")
         self.scope=(getattr(server,"gpt_project",""),getattr(server,"local_analysis",False))
         self.entries=payload.get("entries")
-        if self.kind not in ("session_summary","work_summary","team_code") or not isinstance(self.entries,list):
+        if self.kind not in ("session_summary","work_summary","team_code","person_summary") or not isinstance(self.entries,list):
             raise ReaderError("분석 대상을 확인해.")
         self.areas=payload.get("areas",[])
         self.existing=payload.get("existing",[])
@@ -335,6 +335,9 @@ class AnalysisJob:
             units=[v[i:i+5000] for v in content for i in range(0,len(v),5000)]
             meta=dict(task=name[:200])
             identity=[name,*self.scope] if any(self.scope) else name
+            if self.kind=="person_summary":
+                meta={"scope":"한 사람의 자료"}
+                identity=[identity,local_hub._digest(content)]
         answer,cached=local_hub.analyze_cached(self.root,self.config,self.kind,identity,units,meta,
                                                self.stop,self.advance,self.restore)
         self.cached+=int(cached)

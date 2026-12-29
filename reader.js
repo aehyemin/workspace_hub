@@ -310,11 +310,11 @@ window.reader = (() => {
     running=true;stopRequested=false;
     const report=[];
     try{
-      for(const kind of ['team_code','session_summary','work_summary']){
+      for(const kind of ['team_code','session_summary','work_summary','person_summary']){
         const sessions=kind==='session_summary';
-        const entries=kind==='team_code'?repos.codeJobs():sessions?mix.autoSessions():mix.autoWork();
+        const entries=kind==='person_summary'?mix.personJobs():kind==='team_code'?repos.codeJobs():sessions?mix.autoSessions():mix.autoWork();
         if(!entries.length)continue;
-        const label=kind==='team_code'?'저장소 코드 분석':sessions?'1단계 대화 요약':'2단계 업무 요약';
+        const label=kind==='person_summary'?'사람별 진행 상황':kind==='team_code'?'저장소 코드 분석':sessions?'1단계 대화 요약':'2단계 업무 요약';
         const start=Date.now();
         showModelStatus((restore?'이전 분석 확인 중':'AI 요약 중')+' · '+label+' '+entries.length+'건');
         const payload={kind,restore,entries,areas:[],existing:[]};
@@ -327,7 +327,8 @@ window.reader = (() => {
         }
         jobKey='';
         const plan=kind==='work_summary'?mix.workPlan():null;
-        for(const result of state.results){
+        if(kind==='person_summary')mix.applyPeople(entries,state.results);
+        else for(const result of state.results){
           const entry=entries[result.index];
           if(kind==='team_code')repos.applyCode(entry,result.answer);
           else if(sessions)mix.applySession(entry,result.answer);

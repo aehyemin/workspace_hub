@@ -76,7 +76,7 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  m.open(0);assert(!m.view().includes('파일별 기준 버전'));
  assert.equal(JSON.parse(m.modelInput()).records.length,0);
  run('go(0)');
- for(const t of ['지금까지 한 일','하고 있는 일','조회 테스트','코드그룹 판별'])assert(el.article.innerHTML.includes(t),t);
+ for(const t of ['GitHub 업데이트','진행 상황','조회 테스트','코드그룹 판별'])assert(el.article.innerHTML.includes(t),t);
  assert(!el.aside.innerHTML.includes('프로젝트'));
  console.log('UI tests OK')
 })();
@@ -231,7 +231,10 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
      if(url==='/desktop-conversation')return [{role:'user',text:'테스트'}];
      if(url==='/public-repos')return [];
      if(url==='/auto-analysis'){
-       const p=JSON.parse(opts.body);requests.push(p);
+       const p=JSON.parse(opts.body);
+       if(p.kind==='person_summary')return {done:true,job:'people',processed:p.entries.length,total:p.entries.length,cached:0,
+         results:p.entries.map((e,index)=>({index,answer:e.name+'의 진행 요약'}))};
+       requests.push(p);
        if(p.kind==='team_code')return {done:true,job:'code',processed:1,total:1,cached:0,results:[{index:0,
         answer:{count:1,mode:'최초',part:'데이터 입력',completed:'기존 중복 검사 확인',in_progress:'빈 값 처리 TODO',time:12345}}]};
        return {done:true,job:'abc',processed:1,total:1,cached:0,results:[{index:0,answer:p.kind==='session_summary'?
@@ -286,7 +289,11 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert.equal(requests[8].kind,'team_code');
  assert.equal(requests[8].entries[0].token,'t1');
  ev('go(0)');
- for(const t of ['김담당','추정 · 데이터 입력','기존 중복 검사 확인','빈 값 처리 TODO','commit/'+snap.commit])assert(get('article').innerHTML.includes(t),t);
+ const member=m.personJobs().find(e=>e.name==='김담당');
+ assert.deepEqual(Array.from(member.sources),['GitHub']);
+ assert(!member.content.join('').includes('실행 오류'));
+ assert(!member.content.join('').includes('시간 초과'));
+ for(const t of ['김담당의 진행 요약','추정 · 데이터 입력','기존 중복 검사 확인','빈 값 처리 TODO','commit/'+snap.commit])assert(get('article').innerHTML.includes(t),t);
  repos.applySnapshot(repo,snap,'test.zip');
  assert.equal(repos.codeJobs().length,0);
  repos.applySnapshot(repo,{...snap,files:{'a.py':'hash2'},team:{'':'t2'}},'second.zip');
@@ -353,6 +360,11 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
      }
      if(url==='/auto-analysis'){
        const p=JSON.parse(opts.body);
+       if(p.kind==='person_summary'){
+         assert.equal(p.entries.length,1);
+         for(const t of ['GitHub','ChatGPT','OpenCode','Obsidian'])assert(p.entries[0].sources.includes(t),t);
+         return {done:true,job:'people',processed:1,total:1,cached:0,results:[{index:0,answer:'조회 조건을 변경했고 오류를 재현 중이야.'}]};
+       }
        if(p.kind==='work_summary')entries=p.entries;
        return {done:true,job:'abc',processed:p.entries.length,total:p.entries.length,cached:0,results:p.entries.map((e,index)=>({index,
         answer:p.kind==='team_code'?{part:'원천',completed:'조건 변경'+cycles,paths:['src/read.sql'],count:1,time:1000+cycles,mode:cycles?'변경':'최초'}:
@@ -376,6 +388,8 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  for(const term of ['조건 변경0','실행 오류','설계안','기준 확정','GitHub 코드 분석'])assert(input.includes(term),term);
  ev('go(0)');
  assert.equal(get('article').innerHTML.split('통합 결과').length,2);
+ assert(get('article').innerHTML.includes('조회 조건을 변경했고 오류를 재현 중이야.'));
+ assert(!get('article').innerHTML.includes('지금까지 한 일'));
  assert(get('article').innerHTML.includes('commit/'+'a'.repeat(40)));
  cycles=1;
  await ui.reader.sync(true,true);
@@ -410,7 +424,7 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
    if(url==='/desktop-sessions'||url==='/public-repos')return [];
    if(url==='/local')return {files:[],model:{}};
    if(url==='/auto-analysis'){
-    const p=JSON.parse(opts.body);calls.push(p);
+    const p=JSON.parse(opts.body);if(p.kind!=='person_summary')calls.push(p);
     return {done:true,job:'daily',total:p.entries.length,processed:p.entries.length,cached:0,
       results:p.entries.map((e,index)=>({index,answer:JSON.stringify({part:e.name,completed:'분석 완료'})}))};
    }

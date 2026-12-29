@@ -164,6 +164,24 @@ class WorkspaceTests(TestCase):
                 self.assertEqual(ask.call_count,1)
             self.assertFalse(local_hub._summary(result["answer"],["공통코드"])["confident"])
 
+    def test_person_summary_cache_and_isolation(self):
+        with TemporaryDirectory() as d, hub.make_server(Path(d)) as server:
+            server.workspace=Path(d)
+            server.config.update(url="https://internal.example/v1/chat/completions",model="test")
+            def run(name,text):
+                job=hub.AnalysisJob(server,dict(kind="person_summary",entries=[dict(name=name,content=[text])]))
+                job.run()
+                self.assertEqual(job.failures,0)
+                return job.cached
+            with mock.patch("local_hub.ask",return_value={"answer":"이전 요약"}) as ask:
+                self.assertEqual(run("운영자","본인 메모"),0)
+                self.assertEqual(run("운영자","본인 메모"),1)
+                self.assertEqual(run("팀원","코드 변경"),0)
+                self.assertNotIn("본인 메모",ask.call_args.args[1])
+                self.assertEqual(run("운영자","새 작업"),0)
+                self.assertIsNone(json.loads(ask.call_args.args[1])["previous"])
+                self.assertEqual(ask.call_count,3)
+
     def test_group_cache(self):
         import threading
         with TemporaryDirectory() as d:
