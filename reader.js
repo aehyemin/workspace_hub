@@ -184,6 +184,8 @@ window.reader = (() => {
     const c=config;
     const input=(label,k,hint='',v=c[k]||'',type='text')=>'<label class="setting-field">'+label+'<input name="'+k+'" type="'+type+'" autocomplete="off" placeholder="'+esc(hint)+'" value="'+esc(v)+'"></label>';
     return '<form class="panel" onsubmit="event.preventDefault();reader.configure(this)"><details class="fold"><summary>로컬 연결</summary><small>Obsidian 일일 메모는 2026-12-24.md처럼 날짜로 저장해.</small>'+
+      input('ChatGPT 프로젝트 이름 · 선택','gptProject','가져올 프로젝트 이름')+
+      '<small>입력하면 같은 프로젝트 이름이 적힌 작업 기록만 새로 가져와. 기존 저장본은 유지돼.</small>'+
       input('Obsidian 보관함 · 선택','vault','C:/Notes')+
       input('OpenCode 작업 폴더','project')+
       '<small>평소 OpenCode를 실행하는 폴더를 입력해. 변경하면 설정을 먼저 저장해.</small>'+
@@ -196,7 +198,8 @@ window.reader = (() => {
       '<label><input style="width:auto" type="checkbox" name="clear"> 현재 주소의 저장된 키 삭제</label>'+
       input('사내 CA 인증서 경로 · 선택','ca')+
       '<label><input type="checkbox" name="autoAnalysis" '+(c.autoAnalysis?'checked':'')+'> 사내 모델로 대화 자동 분석</label>'+
-      '<p class="sub">처음에는 연결된 모든 OpenCode 대화 원문을 분석해. 이후 전체 새로고침을 누르면 추가·변경된 내용만 분석해. 업무 종합 시 연결된 GPT 작업 기록과 Git 변경 목록도 위 게이트웨이에 보내. 요약은 허브 자료 폴더에 저장해.</p>'+
+      '<label><input style="width:auto" type="checkbox" name="localAnalysis" '+(c.localAnalysis?'checked':'')+'> 연결한 메모 본문과 문서 정보도 사내 AI에 포함</label>'+
+      '<p class="sub">처음에는 연결된 모든 OpenCode 대화 원문을 분석해. 이후 변경을 감지하면 추가·변경분을 분석해. 업무 종합 시 연결된 GPT 작업 기록과 Git 변경 목록도 위 게이트웨이에 보내. 요약은 허브 자료 폴더에 저장해.</p>'+
       '<button type="button" class="outline" onclick="reader.test()">저장된 모델 연결 확인</button><p id="testStatus"></p></details><details class="fold"><summary>허브 자동 업데이트</summary><label><input type="checkbox" style="width:auto" name="windowsProxy" '+(c.windowsProxy?'checked':'')+'> Windows 프록시 인증 사용 (407)</label><p class="sub">회사에서 관리하는 Windows 프록시에서만 켜줘. 허브 업데이트와 공개 저장소 자동 조회에 현재 로그인 계정을 사용해. 별도의 비밀번호 입력은 없어. 아래에서 설정을 저장한 뒤 연결을 확인해.</p>'+
       '<label><input type="checkbox" style="width:auto" name="autoUpdate" '+(c.autoUpdate?'checked':'')+'> GitHub에서 새 버전 다운로드 후 자동 재시작</label><p class="sub">호스트 탭에서 시작할 때, 10분마다, 전체 새로고침 때 공개 저장소 aehyemin/workspace_hub의 main ZIP을 확인해. 팀 공유 중이거나 저장하지 않은 작업이 있으면 적용을 보류해.</p>'+
       '<p class="sub">업무 변경은 먼저 저장해. 폴더 변경 시 기존 파일을 이동하지 않아.</p></details><button class="primary">연결 설정 저장 후 다시 열기</button> </form>'+
@@ -213,7 +216,7 @@ window.reader = (() => {
     if(running)return toast('홈에서 분석을 중지한 후 설정을 변경해.');
     const values=Object.fromEntries(new FormData(form));
     const note=values.autoAnalysis?'자동 분석에 사용할 서버와 모델을 확인해.\n'+values.url+' · '+values.model+'\n연결된 대화 원문과 GPT 기록, Git 변경 목록이 이 서버로 전송돼.\n':'';
-    if(!confirm(note+'저장하지 않은 업무 변경은 사라져. 설정을 적용하고 다시 열까?'))return;
+    if(!confirm(note+(values.autoAnalysis&&values.localAnalysis?'연결한 메모 본문과 문서 경로·크기·수정 시각도 사내 AI에 전송해.\n':'')+'저장하지 않은 업무 변경은 사라져. 설정을 적용하고 다시 열까?'))return;
     try{await input('/settings',JSON.stringify(values));location.reload()}catch(e){toast(e.message)}
   }
   async function probe(form){
@@ -331,11 +334,11 @@ window.reader = (() => {
         if(state.stopped||stopRequested){report.push('중지됨');break}
         if(state.processed<state.total){report.push('남은 기록은 다음 전체 새로고침에서 재시도');break}
       }
-      showModelStatus((!stopRequested&&report.length&&!report.some(s=>/실패|중지|재시도|대기/.test(s))?'완료 · ':'')+(report.join(' / ')||'분석 대상 없음')+' · 추가분은 전체 새로고침 때 분석해.');
+      showModelStatus((!stopRequested&&report.length&&!report.some(s=>/실패|중지|재시도|대기/.test(s))?'완료 · ':'')+(report.join(' / ')||'분석 대상 없음'));
     }catch(e){showModelStatus('자동 분석 중단 · '+e.message+' · 전체 새로고침으로 이어서 진행해.')}
     finally{
       running=false;jobKey='';showModelStatus(modelStatus);
-      if([0,8].includes(page)||page>=11){
+      if([0,8].includes(page)||page>=11||page===2&&filter===2){
         if(!$('dialog').open&&!document.activeElement?.matches?.('input,textarea,select'))render()
       }
     }
@@ -345,12 +348,29 @@ window.reader = (() => {
     summary=text;
     const node=$('#syncStatus');if(node)node.textContent=text;
   }
+  let checkingLocal=false;
+  async function refreshLocal(){
+    if(typeof localDesk==='undefined')return 0;
+    let count=await localDesk.refresh(true);
+    if(config?.vault)count+=await mix.scan(config.vault,false,true);
+    return count;
+  }
+  async function watchLocal(){
+    if(window.teamView||running||syncing||checkingLocal)return;
+    checkingLocal=true;
+    try{
+      const changes=await refreshLocal();
+      if(!syncing&&changes&&config?.autoAnalysis&&config.localAnalysis&&!stopRequested)await runAnalysis(false);
+    }finally{checkingLocal=false}
+  }
   async function sync(full=false,manual=false,opening=false){
     if(window.teamView||syncing||running||!mix.needsSession)return;
+    if(checkingLocal){if(manual)toast('메모와 문서를 확인 중이야. 잠시 후 다시 눌러.');return}
     syncing=true;
-    let total=0,changed=0,failed=0,problem='',git=0;
+    let total=0,changed=0,local=0,failed=0,problem='',git=0;
     try{
       syncStatus('대화방과 저장소 확인 중…');
+      if(manual||opening)local=await refreshLocal();
       for(const r of repos.data)mix.syncRepo(r);
       try{
         const all=await input('/desktop-sessions','');
@@ -382,14 +402,12 @@ window.reader = (() => {
       if(problem)parts.push(problem);
       syncStatus(parts.join(' / ')+' · '+new Date().toLocaleTimeString('ko-KR'));
       const editing=document.activeElement?.matches?.('input,textarea,select,[contenteditable]')||$('dialog').open;
-      if(!editing&&!(page===7&&formDirty)&&(manual||changed||git||full&&[0,3,7,8].includes(page)))render();
+      if(!editing&&page!==7&&(manual||changed||git||full&&[0,3,7,8].includes(page)))render();
       if(manual)toast(summary+(updateIssue?' · 허브 업데이트 오류는 설정에서 확인':''))
     }catch(e){syncStatus('자동 연결 확인 필요 · '+e.message)}
     finally{syncing=false}
-    if(config?.autoAnalysis&&(manual||opening)){
-      await runAnalysis(!manual&&!config.firstAnalysis)
-    }else if(config?.autoAnalysis&&!running&&(changed||git)){
-      showModelStatus('새 기록이 있어. 전체 새로고침을 누르면 추가분을 분석해.')
+    if(config?.autoAnalysis&&(manual||!stopRequested&&(opening||changed||git||local&&config.localAnalysis))){
+      await runAnalysis(false)
     }
   }
   async function setup(){
@@ -399,10 +417,11 @@ window.reader = (() => {
       sync(true,false,true);
       let tick=0;
       setInterval(()=>sync(++tick%5===0),120000);
+      setInterval(watchLocal,60000);
     }
     if(!config)return;
     if(config.teamUntil)watchTeam();
-    try{if(active()&&!current&&!busy&&!error&&sessions?.length===0)draw();if(config.vault)await mix.scan(config.vault);if(page===7||page===0)render();
+    try{if(active()&&!current&&!busy&&!error&&sessions?.length===0)draw();if(page===7||page===0)render();
       if(config.autoUpdate){checkUpdate(false,true);setInterval(()=>checkUpdate(false,true),600000)}}catch(e){toast(e.message)}
   }
   function mountFooter(){
@@ -411,6 +430,9 @@ window.reader = (() => {
   }
   function mount() {
     mountFooter();
+    if(page===2&&filter===2&&mix.gptActivity){
+      $('article').innerHTML='<h1>대화와 메모</h1>'+tabs(['OpenCode','ChatGPT','Obsidian'],1)+mix.gptActivity();return
+    }
     if(page===2&&filter&&(window.teamView||filter===2)){
       $('article').innerHTML='<h1>대화와 메모</h1>'+tabs(['OpenCode','ChatGPT','Obsidian'],1)+
         (filter===1?'<p class="soft">팀 화면에는 업무에 연결하고 저장한 대화만 보여. 전체 세션은 허브를 실행한 PC에서 run.bat이 연 로컬 주소로 확인해.</p>':'')+mix.sharedActivity(filter);return
@@ -429,12 +451,13 @@ window.reader = (() => {
     else show();
   }
   return {
+    includeLocal:()=>!!config?.localAnalysis,gptProject:()=>config?.gptProject??window.importProject??'',watchLocal,
     analysisPanel,stopAnalysis,remaining,input,setup,sync,updateIssue:()=>updateIssue,syncStatus:()=>summary,isSyncing:()=>syncing,checkUpdate,install,panel,configure,team,protocol,probe,test,connect(){if(current&&!error&&!busy)mix.attachSession(current,messages)},
     refresh(){
       if(window.teamView)return mix.reload();
       if(running)return toast('AI 요약 중 · 홈에서 진행 상황을 확인해.');
       checkUpdate();
-      if(mix.connected())mix.scan();
+
       if(busy) return toast('세션을 읽고 있어.');
       if(syncing)return toast('자동 연결이 진행 중이야. 홈에서 진행 상황을 확인해.');
       if(desktop){current=null;titleFilter='';return sync(true,true)}
@@ -467,6 +490,6 @@ window.reader = (() => {
 // Start on the dashboard
 tasks.splice(0,tasks.length);
 go(0);
-mix.restore().then(()=>{reader.setup();localDesk.refresh()});
+mix.restore().then(()=>reader.setup());
 
 if(typeof setInterval==='function')setInterval(mix.checkUpdates,20000);

@@ -212,15 +212,17 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  console.log('Update status OK');
 })();
 
-// The timer may load new records, but only first setup and manual refresh invoke analysis.
+// Timed sync analyzes changes, while unchanged inputs reuse summaries.
 (async()=>{
  const nodes={},get=s=>nodes[s]??={innerHTML:'',style:{},addEventListener(){},classList:{remove(){}}};
- let requests=[],tick;
+ let requests=[],tick,version=1,memo='original',docTime=1;
  const ui={document:{querySelector:get,addEventListener(){}},scrollTo(){},setTimeout(){},clearTimeout(){},
    setInterval(f,ms){if(ms===120000)tick=f},
    fetch:async(url,opts)=>({ok:true,json:async()=>{
-     if(url==='/settings')return {autoAnalysis:true,firstAnalysis:true};
-     if(url==='/desktop-sessions')return [{id:'ses_test',title:'페이징',updated:1}];
+     if(url==='/settings')return {autoAnalysis:true,firstAnalysis:true,gptProject:'Example',vault:'vault',localAnalysis:true};
+     if(url==='/local')return {files:[{path:'doc',size:3,time:docTime}],model:{}};
+     if(url==='/notes')return {notes:[{path:'day.md',sections:[{line:1,title:'공통코드 판별',text:memo,tasks:[]}]}],skipped:[]};
+     if(url==='/desktop-sessions')return [{id:'ses_test',title:'페이징',updated:version}];
      if(url==='/desktop-conversation')return [{role:'user',text:'테스트'}];
      if(url==='/public-repos')return [];
      if(url==='/auto-analysis'){
@@ -251,7 +253,24 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  m.move(0,1);
  await ui.reader.sync(true,true);
  assert.equal(requests[3].entries[0].name,'DataStage / 페이징');
- console.log('Manual refresh and classification OK');
+ version++;await tick();assert.equal(requests.length,6);
+ await tick();assert.equal(requests.length,6);
+ m.open(1);
+ const file={name:'test.json',text:async()=>JSON.stringify({tasks:[
+  {chatgpt_project:'Example',task_id:'1',title:'Included',request:'message'},
+  {chatgpt_project:'Example2',title:'Forbidden',request:'other'},
+  {title:'Unknown',request:'other'}]})};
+ await m.addFile(file);await m.addFile(file);
+ assert(m.gptActivity().includes('Included'));assert(m.gptActivity().includes('1건'));
+ assert(!m.gptActivity().includes('Forbidden'));assert(!m.gptActivity().includes('Unknown'));
+ m.daily(0);m.open(1);ev('localDesk.attachDoc(0)');
+ memo='changed memo';docTime=120000;
+ await ui.reader.watchLocal();
+ assert(JSON.stringify(m.autoWork()).includes('changed memo'));
+ assert.equal(requests.length,8);await ui.reader.watchLocal();assert.equal(requests.length,8);
+ ui.reader.includeLocal=()=>false;
+ assert(!JSON.stringify(m.autoWork()).includes('changed memo'));
+ console.log('Project filter and incremental sync OK');
 })();
 
 // HTTP is explicit. Preview the scope before starting, without sending TLS paths.

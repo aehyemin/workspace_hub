@@ -265,7 +265,7 @@ try{if(localStorage.getItem('hub-collapsed')==='1')document.body.classList.add('
 function refreshHub(){
   $('aside').classList.remove('open');
   if(window.teamView)return mix.reload();
-  if(window.reader){localDesk.refresh();return window.reader.refresh()}
+  if(window.reader)return window.reader.refresh()
   render();toast('예시 화면을 갱신했어. 실제 파일은 읽지 않아.')
 }
 function sourceAt(i,j){
@@ -590,18 +590,25 @@ const mix=(()=>{
       }
     }
   }
+  function allowedGPT(r){
+    const project=window.reader?.gptProject?.();
+    if(!project||r.type!=='ChatGPT')return true;
+    try{return plain(JSON.parse(r.text).chatgpt_project)===project}catch{return false}
+  }
   function workInput(g){
     const sources=[];
-    for(const r of g.items){
+    for(const r of g.items.filter(allowedGPT)){
       if(r.type==='OpenCode'){
         if(!r.insight)return null;
         sources.push(JSON.stringify({source:r.type,title:r.title,updated:r.updated,analysis:r.insight}));
+      }else if(window.reader?.includeLocal?.()&&(r.type==='Obsidian'||(r.type==='로컬'&&!r.id.startsWith('flow:')))){
+        sources.push(JSON.stringify({source:r.type,title:r.title,text:r.type==='Obsidian'?r.part.text:r.text}));
       }else if(r.type==='Git'||r.type==='ChatGPT'){
         sources.push(JSON.stringify({source:r.type,title:r.title,commit:r.commit,text:r.text}));
       }
     }
     if(!sources.length)return null;
-    const a=nowSummary(g.items,g.name);
+    const a=nowSummary(g.items.filter(allowedGPT),g.name);
     return [JSON.stringify({verifiedVersions:a.current,conflicts:a.warnings}),...sources.sort()];
   }
   function autoWork(){
@@ -758,6 +765,9 @@ const mix=(()=>{
     if(Array.isArray(x))return x.flatMap(v=>parseGPT(v,file));
     if(!x||typeof x!=='object')return [];
     const nested=Array.isArray(x.tasks)?parseGPT(x.tasks,file):[];
+    const project=window.reader?.gptProject?.();
+    if(project&&plain(x.chatgpt_project)!==project)return nested;
+    if('tasks' in x)x={...x,tasks:undefined};
     const title=plain(x.title)||plain(x.task_id)||file;
     const goal=plain(x.request)||plain(x.goal)||plain(x.summary);
     const done=[...values(x.completed),...values(x.verified)];
@@ -773,7 +783,7 @@ const mix=(()=>{
         modified_at:v.modified_at||x.code_modified_at,check:x.zip_checks?.[path],summary:plain(v.summary)||goal};
     });
     if(!goal&&!versions.length&&!done.length&&!todo.length&&!decisions.length)return nested;
-    return [{type:'ChatGPT',id:(plain(x.task_id)||title)+'|'+(plain(x.source_commit)||file)+'|'+JSON.stringify(versions)+'|'+goal,
+    return [{type:'ChatGPT',id:plain(x.chatgpt_project)&&plain(x.task_id)?JSON.stringify([plain(x.chatgpt_project),plain(x.repository),plain(x.task_id),plain(x.source_commit)]):(plain(x.task_id)||title)+'|'+(plain(x.source_commit)||file)+'|'+JSON.stringify(versions)+'|'+goal,
       title,repo:repos.parse(plain(x.repository)),commit:repos.sha(x.source_commit),versions,goal,done,todo,decisions,discussion,rejected,validation,risks:values(x.risks),text:JSON.stringify(x,null,2)},...nested];
   }
   async function addFile(f){
@@ -787,6 +797,7 @@ const mix=(()=>{
         records=await reader.input('/gpt-zip',f);
       }else records=JSON.parse(await f.text());
       const rows=parseGPT(records,f.name);
+      if(!rows.length&&window.reader?.gptProject?.())throw Error('선택한 ChatGPT 프로젝트와 일치하는 기록이 없어.');
       if(!rows.length)throw Error('지원하는 GPT 작업 기록이 없어. .agent/review.json 형식을 확인해.');
       if(at!==group)throw Error('업무가 바뀌었어. 파일을 다시 선택해.');
       const ids=rows.map(put);go(8);toast(ids.length===1?groups[ids[0]].name+'에 연결했어.':'GPT 기록 '+ids.length+'건 연결');
@@ -857,7 +868,8 @@ const mix=(()=>{
     if(r.who==='내 저장소'&&!r.folder&&reviews?.length){
       for(const gpt of parseGPT(reviews,r.repo)){
         if(gpt.repo&&gpt.repo.toLowerCase()!==r.repo.toLowerCase())continue;
-        syncEntry({...gpt,repoRef:r},r.area,topic);
+        const clue=classify([gpt.title,gpt.goal,...gpt.done].join(' '));
+        syncEntry({...gpt,repoRef:r},clue.area||r.area,clue.topic||(!clue.area||clue.area===r.area?topic:'일반'));
       }
     }
   }
@@ -918,25 +930,46 @@ const mix=(()=>{
       (skipped.length?'<p>읽지 못한 항목 · '+esc(skipped.join(', '))+'</p>':'')+
       '<input placeholder="메모 제목 또는 내용 검색" id="noteQuery" oninput="mix.noteList()"><div id="noteList"></div>';
   }
-  async function scan(path='',jump=false){
-    if(loading)return;
+  function updateDocs(files){
+    const map=new Map(files.map(f=>[f.path,f]));
+    let count=0;
+    for(const g of groups)for(const r of g.items){
+      if(r.type!=='로컬'||r.id.startsWith('flow:'))continue;
+      const file=map.get(r.id);
+      if(!file)continue;
+      const text=docText(file);
+      if(text===r.text)continue;
+      r.text=text;delete g.analysis;count++;
+    }
+    return count
+  }
+  async function scan(path='',jump=false,quiet=false){
+    if(loading)return 0;
     loading=true;
     try{
       const data=await reader.input('/notes',path);
+      const changed=JSON.stringify(notes)!==JSON.stringify(data.notes)||JSON.stringify(skipped)!==JSON.stringify(data.skipped);
       notes=data.notes;skipped=data.skipped;connected=true;
       if(jump){page=2;filter=3;scrollTo(0,0)}
-      if(page===2&&filter===3||page===7)render();
+      if(!quiet&&(page===2&&filter===3||page===7))render();
       let updated=0;
       for(const g of groups)for(const r of g.items.filter(r=>r.type==='Obsidian')){
         const n=notes.find(n=>r.id===n.path+'#'+r.part.line);
-        const part=n?.sections.find(p=>p.line===r.part.line&&p.title===r.part.title);
+        const same=n?.sections.filter(p=>p.title===r.part.title)||[];
+        const part=same.find(p=>p.line===r.part.line)||(same.length===1?same[0]:null);
         if(part&&JSON.stringify(part)!==JSON.stringify(r.part)){
-          Object.assign(r,{part,text:part.text,date:n.date});delete g.analysis;updated++
+          Object.assign(r,{id:n.path+'#'+part.line,part,text:part.text,date:n.date});delete g.analysis;updated++
         }
       }
-      if(updated){localDesk.reset();if(page===8)render()}
-      toast('메모 '+notes.length+'개 확인 · 연결 구역 '+updated+'개 갱신');
-    }catch(e){toast(e.message)}finally{loading=false}
+      if(updated)localDesk.reset();
+      if(quiet&&changed&&page===2&&filter===3){
+        if(!document.activeElement?.matches?.('input,textarea,select')&&!$('dialog').open)render();
+        else noteList();
+      }
+      if(updated&&page===8&&!$('dialog').open)render();
+      if(!quiet||jump)toast('메모 '+notes.length+'개 확인 · 연결 구역 '+updated+'개 갱신');
+      return updated
+    }catch(e){if(!quiet||!connected)toast(e.message);return 0}finally{loading=false}
   }
   function settings(){
     return '<section class="panel"><h2>Obsidian 보관함</h2><p>이 PC의 보관함 폴더 경로를 입력해. 메모 원본은 수정하지 않아.</p><input id="vault" aria-label="보관함 경로" placeholder="C:&#92;Notes&#92;Vault"><button class="primary" onclick="mix.scan($(\'#vault\').value,true)">메모 읽기</button> <small>'+(connected?notes.length+'개 연결됨':'연결 전')+'</small></section>'
@@ -1043,6 +1076,14 @@ const mix=(()=>{
     reload(){if(confirm('저장하지 않은 변경을 버리고 최신 업무를 다시 열까?'))location.reload()},
     search(match){return list(groups,(g,i)=>'<button class="item" onclick="closeBox();mix.open('+i+')">'+esc(g.name)+'</button>',g=>match([g.name,g.memo])||g.items.some(r=>match([r.title,r.type])))},
     groupOptions(){return groups.map((g,i)=>'<option '+(group===i?'selected':'')+'>'+esc(g.name)+'</option>').join('')},
+    gptActivity(){
+      const project=window.reader?.gptProject?.();
+      const rows=groups.flatMap((g,j)=>g.items.map((r,i)=>({g,j,r,i}))).filter(({r})=>r.type==='ChatGPT'&&allowedGPT(r));
+      const title=project?esc(project)+' · ChatGPT 작업 기록':'ChatGPT 작업 기록';
+      return heading(title+' · '+rows.length+'건')+(rows.map(({g,j,r,i})=>
+        '<button class="homejump" onclick="mix.open('+j+');mix.original('+i+')"><div class="grow"><strong>'+esc(r.title)+'</strong><div class="sub">'+esc(g.name)+' · '+esc(r.repo||'직접 가져옴')+'</div><p>'+esc(cut(r.goal||r.done?.[0]||'',140))+'</p></div>'+icon('next')+'</button>'
+      ).join('')||'<p class="soft">아직 가져온 기록이 없어. 내 저장소의 작업 기록이나 자료 추가에서 선택한 JSON이 여기에 표시돼.</p>')
+    },
     sharedActivity(k){return groups.map((g,j)=>g.items.map((r,i)=>r.type===['','OpenCode','ChatGPT','Obsidian'][k]?'<button class="item" onclick="mix.open('+j+');mix.original('+i+')">'+esc(g.name+' · '+r.title)+'</button>':'').join('')).join('')||empty},
     enable(v){groups[group].handoff=v;render()},
     memo(){groups[group].memo=$('#sharedMemo').value;delete groups[group].analysis;closeBox();render();if(window.reader)saveLocal()},
@@ -1063,7 +1104,7 @@ const mix=(()=>{
       }
       put(entry);go(8)
     },excluded,indexSessions,relink,syncRepo,needsSession,syncSession,statusCards,settings,linkRecord,preview,
-    assign(i,j,sha){const r=items()[i];r.autoRef=false;r.repoRef=repos.data[j];r.linkedCommit=repos.sha(sha);r.commit='';closeBox();render()}, daily,scan,notesView,noteList,addFile,attachSession,attachNote,
+    assign(i,j,sha){const r=items()[i];r.autoRef=false;r.repoRef=repos.data[j];r.linkedCommit=repos.sha(sha);r.commit='';closeBox();render()}, daily,scan,updateDocs,notesView,noteList,addFile,attachSession,attachNote,
     connected:()=>connected, groupName:()=>groups[group].name,
     pick(k){if(!window.reader)return toast('ZIP을 푼 뒤 run.bat으로 실행해.');if(k===3&&!connected&&!window.teamView)return go(7);go(2);filter=k;render()},
     newGroup(index=0){modal('새 세부 업무','<form onsubmit="event.preventDefault();mix.create(this.elements.topic.value,this.elements.area.value)"><select name="area">'+areas.map((a,i)=>'<option '+(i===index?'selected':'')+'>'+esc(a)+'</option>').join('')+'</select><input name="topic" required maxlength="90" placeholder="세부 업무 이름"><button class="primary">만들기</button></form>')},
@@ -1104,14 +1145,20 @@ function flowShape(data){
   const keys=Object.keys(data).map(clean).filter(Boolean).slice(0,25);
   return {nodes,edges,fields,flat,keys};
 }
+function docText(r){return r.path+' · '+new Date(r.time).toLocaleString('ko-KR')+' · '+r.size+' bytes · 본문 미수집'}
 const localDesk=(()=>{
   let info={files:[],model:{},root:''}, versions=[null,null], answers={},busy=false;
-  async function refresh(){
-    if(!window.reader)return;
+  async function refresh(quiet=false){
+    if(!window.reader||window.teamView)return 0;
     try{
-      info=await reader.input('/local','');
-      if((page>=11||page===7)&&!$('dialog').open)render()
-    }catch(e){toast(e.message)}
+      const next=await reader.input('/local','');
+      if(!Array.isArray(next.files))return 0;
+      const changed=JSON.stringify(next)!==JSON.stringify(info);
+      info=next;
+      const updates=mix.updateDocs(info.files);
+      if(changed&&(page>=11||updates&&page===8)&&!$('dialog').open&&!document.activeElement?.matches?.('input,textarea,select'))render();
+      return updates
+    }catch(e){if(!quiet)toast(e.message);return 0}
   }
   function pathInfo(){
     if(window.teamView)return '<p>호스트가 연결한 자료는 프로젝트에서 볼 수 있어.</p>';
@@ -1182,7 +1229,7 @@ const localDesk=(()=>{
     }catch(e){toast(e.message)}finally{busy=false}
   }
   return {view,documents,pending:()=>busy||versions.some(Boolean)||!!answers.diff,
-    attachDoc(i){const r=info.files[i];mix.attach({type:'로컬',id:r.path,title:r.path,text:r.path+' · '+new Date(r.time).toLocaleString('ko-KR')+' · '+r.size+' bytes · 본문 미수집'})},
+    attachDoc(i){const r=info.files[i];mix.attach({type:'로컬',id:r.path,title:r.path,text:docText(r)})},
     attachFlow(){if(!mix.groupName().startsWith('DataStage / '))mix.choose(0);const name=versions[1].file;mix.attach({type:'로컬',area:'DataStage Flow JSON',id:'flow:'+name,title:name,text:name+' · DataStage 구조 및 비교 결과\n'+preview()+'\n'+(answers.flow||'')})},refresh,review,send,answer,reset:()=>{delete answers.context;delete answers.diff},
     clear(i){versions[i]=null;delete answers.flow;render()},
     async read(j,i){try{const f=info.files[j];set(i,f.path,await reader.input('/flow',f.path))}catch(e){toast(e.message)}},

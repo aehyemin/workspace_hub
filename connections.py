@@ -36,6 +36,8 @@ def init(server):
     server.probe = None
     server.auto_update=False
     server.auto_analysis=False
+    server.local_analysis=False
+    server.gpt_project=""
     server.windows_proxy=False
     server.pending=None
     server.saved_key = False
@@ -49,7 +51,7 @@ def init(server):
 def settings(server):
     t = server.team
     return dict(firstAnalysis=bool(server.workspace and not (server.workspace/".hub-analysis-started").exists()),
-                autoAnalysis=server.auto_analysis,windowsProxy=server.windows_proxy,autoUpdate=server.auto_update,project=str(server.folder),workspace=str(server.workspace or ""),
+                autoAnalysis=server.auto_analysis,localAnalysis=server.local_analysis,gptProject=server.gpt_project,windowsProxy=server.windows_proxy,autoUpdate=server.auto_update,project=str(server.folder),workspace=str(server.workspace or ""),
                 vault=str(server.vault or ""),url=server.config["url"],model=server.config["model"],
                 ca=server.config["ca"],hasKey=bool(server.config["token"]),
                 persistent=key_store.AVAILABLE,savedKey=server.saved_key,keyWarning=server.key_warning,
@@ -71,6 +73,10 @@ def configure(server, values, app, persist=True):
     reuse = config["url"]==server.config["url"] and config["ca"]==server.config["ca"]
     config["token"] = values.get("token","") or (server.config["token"] if reuse and not values.get("clear") else "")
     workspace = local_hub.prepare(workspace,app)
+    local_analysis=values.get("localAnalysis") in (True,"on")
+    gpt_project=values.get("gptProject","").strip()
+    if len(gpt_project)>128:
+        raise ValueError("project name")
     analysis=values.get("autoAnalysis") in (True,"on")
     if analysis and not local_hub.gateway(config):
         raise TeamError("자동 분석을 켜려면 사내 게이트웨이 주소와 모델 ID를 입력해.")
@@ -81,7 +87,7 @@ def configure(server, values, app, persist=True):
         dest = settings_file()
         if any((d/".git").exists() for d in (dest.parent,*dest.parent.parents)):
             raise ValueError("settings path")
-        public = dict(autoAnalysis=analysis,windowsProxy=proxy,autoUpdate=auto,project=str(folder),vault=str(vault or ""),workspace=str(workspace),
+        public = dict(autoAnalysis=analysis,localAnalysis=local_analysis,gptProject=gpt_project,windowsProxy=proxy,autoUpdate=auto,project=str(folder),vault=str(vault or ""),workspace=str(workspace),
                       url=config["url"],model=config["model"],ca=config["ca"])
         with tempfile.NamedTemporaryFile(dir=dest.parent,delete=False) as f:
             f.write(json.dumps(public).encode())
@@ -114,6 +120,8 @@ def configure(server, values, app, persist=True):
         server.analysis_job.stop.set()
     server.windows_proxy=proxy
     server.auto_analysis=analysis
+    server.local_analysis=local_analysis
+    server.gpt_project=gpt_project
     server.auto_update=auto
     server.pending=None
     server.saved_key=saved

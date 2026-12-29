@@ -163,7 +163,11 @@ class Sharing(TestCase):
         values=dict(workspace=str(self.state),project=str(self.root),vault=str(self.root),
                     url="https://internal.example/v1/chat/completions",model="demo",token="private-test-key")
         with mock.patch("connections.settings_file",return_value=settings):
+            values.update(gptProject=" Example ",localAnalysis="on")
             reply=connections.configure(self.server,values,hub.ROOT)
+            self.assertEqual(reply["gptProject"],"Example")
+            self.assertTrue(reply["localAnalysis"])
+            self.assertEqual(json.loads(settings.read_text())["gptProject"],"Example")
             self.assertNotIn("private-test-key",settings.read_text()+json.dumps(reply))
             values.update(url="https://other.example/v1/chat/completions",token="")
             self.assertFalse(connections.configure(self.server,values,hub.ROOT)["hasKey"])

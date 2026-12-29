@@ -276,6 +276,7 @@ class AnalysisJob:
         self.stop=threading.Event()
         self.key=secrets.token_hex(16)
         self.kind=payload.get("kind")
+        self.scope=(getattr(server,"gpt_project",""),getattr(server,"local_analysis",False))
         self.entries=payload.get("entries")
         if self.kind not in ("session_summary","work_summary") or not isinstance(self.entries,list):
             raise ReaderError("분석 대상을 확인해.")
@@ -320,7 +321,7 @@ class AnalysisJob:
                 raise ValueError()
             units=[v[i:i+5000] for v in content for i in range(0,len(v),5000)]
             meta=dict(task=name[:200])
-            identity=name
+            identity=[name,*self.scope] if any(self.scope) else name
         answer,cached=local_hub.analyze_cached(self.root,self.config,self.kind,identity,units,meta,
                                                self.stop,self.advance,self.restore)
         if self.kind=="session_summary" and answer["confident"]:
@@ -407,6 +408,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, "text/html", html.encode())
         if self.path == "/reader.js":
             js = (ROOT / "reader.js").read_text(encoding="utf8").replace("LOCAL_KEY", self.server.key)
+            js = "window.importProject="+json.dumps(getattr(getattr(self.server,"owner",self.server),"gpt_project",""))+";\n"+js
             js = "window.teamView="+json.dumps(hasattr(self.server,"owner"))+";\n"+js
             return self.send(200, "text/javascript", js.encode())
         self.send_error(404)
