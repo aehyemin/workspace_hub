@@ -1,26 +1,33 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-031",
+  "task_id": "HUB-032",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "7e345d7cab12e4b36ea8419cdce29b5dbd01df0f",
-  "code_modified_at": "2026-12-29T05:05:53Z",
-  "title": "배포본 적용 버튼 표시 개선",
-  "request": "새 배포본이 있음에도 적용 버튼이 나타나지 않는 문제 해결",
+  "source_commit": "41888c0f09d0617ea2c50891a399a4e1ba1afe0a",
+  "code_modified_at": "2026-12-29T05:18:40Z",
+  "title": "팀 공유 자동 재연결과 핵심 업무 현황",
+  "request": "업데이트 뒤 팀 공유 자동 재개, 업무 질문 제거, 자료 경로 및 조회 시각 숨기기, 진행 상황 짧게 요약",
   "completed": [
-    "사이드바 하단과 수동 업데이트에 적용 버튼 표시 유지",
-    "팀 공유 및 분석 중인 경우 이유와 중지 안내 표시",
-    "이전 버전 ZIP의 설치 여부 안내"
+    "업데이트 직후 기존 공유 범위, 주소, 유효기간 복원",
+    "업무 질문 및 호출 경로 제거",
+    "로컬 경로와 허브 조회 시각 표시 제거",
+    "핵심 업무 변화 + 항목형 요약과 기존 분석 재사용"
   ],
   "verified": [
-    "Python 테스트 46개",
-    "자동 갱신과 적용 버튼 UI 회귀 테스트"
+    "Python 및 Node 회귀 테스트",
+    "팀 공유 재연결과 배포 ZIP 검증"
   ],
   "pending": [
-    "실제 사내망에서 다운로드 및 재시작 확인"
+    "실제 회사 Windows 재시작 및 사내 모델 출력 확인"
   ],
   "sha256": {
-    "reader.js": "3bd24a2e59cff2fa8c50ffa0a5410ebf83672902047f1ae2568abc13b7995a87",
-    "index.md": "db8dc7343efe1a14e1090cae3c24488ea85780cd83866d7ac90a0ec811d6391e",
-    "test_ui.cjs": "caa6b69f49408317ebb06cdbcefa1dee3f2212129dc241db4afb1ed4a7329d53"
+    "connections.py": "c4553a27495c8c6874a8ad890527bd59689fa98ad2122e1830167810bb414cf9",
+    "hub.py": "9f5703a34b0fa368bd44a8f9bbe213bdcf92524a9215b0b09de3aca7775ee98b",
+    "local_hub.py": "26946b7bac4d6235361b77fff4162687bcf0c2151caa206000719ae0f11c5375",
+    "reader.js": "070594c933547844e2337bd12c4bb2c4ebdcf45b7483c5f98917b1edf8194e1d",
+    "index.html": "defd680a29a663dd2598e02c1fae6684fbb96a7b3af8c002597b3cf293d50219",
+    "index.md": "b1a2d96b4c4ef15ff5ec92fa2133a3196fee56db97c3c215b8080348b42edaf4",
+    "test_sharing.py": "1bab73fa8406ef0e7fdc903028537fd1f49d866bb89bb754aeba555fe08d8a61",
+    "test_ui.cjs": "319cdb6ef53152498999b81b2f53276cc1104258ebc0659a793fb15483dce7b0",
+    "test_workspace.py": "6c1d29378338d932a6114a13bf922f7200514c9105a491f86743d2d2a1de7eb6"
   }
 }

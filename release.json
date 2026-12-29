@@ -1,24 +1,24 @@
 {
   "repository": "aehyemin/workspace_hub",
-  "build": 2026122913,
+  "build": 2026122914,
   "sha256": {
-    "index.html": "a48ccefd885854c5fcfe168379bc7d5d1615302e4f21080a234a6ac6553569b8",
-    "reader.js": "3bd24a2e59cff2fa8c50ffa0a5410ebf83672902047f1ae2568abc13b7995a87",
-    "hub.py": "3c3a3f5d2416b0a02058e18fe86dca0df6a3fe72741ef148e85eebae340d6b3e",
+    "index.html": "defd680a29a663dd2598e02c1fae6684fbb96a7b3af8c002597b3cf293d50219",
+    "reader.js": "070594c933547844e2337bd12c4bb2c4ebdcf45b7483c5f98917b1edf8194e1d",
+    "hub.py": "9f5703a34b0fa368bd44a8f9bbe213bdcf92524a9215b0b09de3aca7775ee98b",
     "handoff.py": "0268afbf25d86252e9a3ae4cf46b3c6ac542cd32ea2f72a6fbddc39fbc5282ff",
-    "local_hub.py": "1805abc908e06279cd02572cc00c027e187caeced6989782eefd97c73fee4dbe",
+    "local_hub.py": "26946b7bac4d6235361b77fff4162687bcf0c2151caa206000719ae0f11c5375",
     "notes.py": "cb4507e56c48126769de8e5b0188c5aaf800934514cc1fcf7ed3eb4f551a6d3c",
-    "connections.py": "6c7053c69e16cb9c53a738516c61db9f3ae287c13c6cd8df364d6c7e1f7e418d",
+    "connections.py": "c4553a27495c8c6874a8ad890527bd59689fa98ad2122e1830167810bb414cf9",
     "key_store.py": "cd3f45ea07a73738defc70345d3eca275919c5da35d38bbfabf51cc57d3a2113",
     "updater.py": "07f724666a46d3509f81b9dbbcfd00d21a3cfcd38c845706f9f041d9d04e71b6",
     "run.bat": "75a1bb20877cd91a96b6d165bb4f4d78b3626f19a51cb2f65ec5000867048c82",
-    "index.md": "db8dc7343efe1a14e1090cae3c24488ea85780cd83866d7ac90a0ec811d6391e",
+    "index.md": "b1a2d96b4c4ef15ff5ec92fa2133a3196fee56db97c3c215b8080348b42edaf4",
     "test_hub.py": "cf7924398b4fa8ca299701ba6b0bfb7429c5100f12d15298c15b0fcd3cea9269",
-    "test_sharing.py": "f7d314b1b7c262772a7e0e5ba51341e6043f8d33dc373608e774d522a734fe5c",
-    "test_workspace.py": "94c068780a71f727b1d3b42a577600f5dfa0a537a51d3220323b03af63033c77",
-    "test_ui.cjs": "caa6b69f49408317ebb06cdbcefa1dee3f2212129dc241db4afb1ed4a7329d53",
+    "test_sharing.py": "1bab73fa8406ef0e7fdc903028537fd1f49d866bb89bb754aeba555fe08d8a61",
+    "test_workspace.py": "6c1d29378338d932a6114a13bf922f7200514c9105a491f86743d2d2a1de7eb6",
+    "test_ui.cjs": "319cdb6ef53152498999b81b2f53276cc1104258ebc0659a793fb15483dce7b0",
     "test_update.py": "09b3f83d1550ffc02d18f2aca98d84e4c777140eff9dc5f32a13d85fbccaf6d3",
     ".agent/index.md": "10a59fe598e19bdc30db184a67d1a9f38c41eeda1388218ce8ccf8e474b15846",
-    ".agent/review.json": "25e23b9443557d420a2a563301bd25d62494816c0522914caa31d533c4d696eb"
+    ".agent/review.json": "3b0e70059a34b0c509633effb34edd070070f42b0eb2e3806c30a2b481a3cc04"
   }
 }
