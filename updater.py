@@ -22,6 +22,7 @@ FILES = ("index.html","reader.js","hub.py","handoff.py","local_hub.py","notes.py
          ".agent/index.md",".agent/review.json")
 META = "release.json"
 MAX = 12*1024*1024
+REPO_MAX = 64*1024*1024
 
 
 def sha(raw):
@@ -285,11 +286,57 @@ def repo_download(repo,branch,proxy):
     url=repo_url(repo,branch)
     if proxy:
         return windows_download(url)
-    with urllib.request.build_opener(NoRedirect()).open(url,timeout=12) as response:
-        raw=response.read(MAX+1)
-    if len(raw)>MAX:
+    with urllib.request.build_opener(NoRedirect()).open(url,timeout=30) as response:
+        raw=response.read(REPO_MAX+1)
+    if len(raw)>REPO_MAX:
         raise ValueError("ZIP too large")
     return raw
+
+
+def public_commit(server, repo, sha, branch=None):
+    """Best effort only. Never infer a commit time from the ZIP download time."""
+    from datetime import datetime
+    import time
+    if not branch and not re.fullmatch(r"[a-fA-F0-9]{40}",sha):
+        return {}
+    repo_url(repo,branch or "main")
+    cache=server.__dict__.setdefault("commit_cache",{})
+    key=(repo,sha,branch)
+    if key in cache and not branch:
+        stamp,meta=cache[key]
+        if meta or time.monotonic()-stamp<300:
+            return meta
+    from urllib.parse import quote
+    suffix="commits?per_page=1&sha="+quote(branch,safe="") if branch else "git/commits/"+sha
+    url="https://api.github.com/repos/"+repo+"/"+suffix
+    meta={}
+    try:
+        if server.windows_proxy:
+            raw=windows_download(url)
+        else:
+            request=urllib.request.Request(url,headers={"User-Agent":"WorkspaceHub"})
+            with urllib.request.build_opener(NoRedirect()).open(request,timeout=5) as response:
+                raw=response.read(512*1024+1)
+        obj=json.loads(raw)
+        if branch:
+            if not obj or not re.fullmatch(r"[a-fA-F0-9]{40}",obj[0]["sha"]):
+                return {}
+            sha=obj[0]["sha"]
+            obj=dict(obj[0]["commit"],sha=sha)
+        if obj["sha"].lower()!=sha.lower():
+            return {}
+        dt=datetime.fromisoformat(obj["committer"]["date"].replace("Z","+00:00"))
+        if dt.tzinfo:
+            meta=dict(committedAt=int(dt.timestamp()*1000),subject=(obj.get("message") or "").split("\n")[0].strip()[:160])
+            if branch:
+                meta["commit"]=sha
+    except (OSError,ValueError,TypeError,KeyError,AttributeError,IndexError,OverflowError,http.client.HTTPException):
+        pass
+    if len(cache)>=256:
+        cache.pop(next(iter(cache)))
+    if not branch:
+        cache[key]=(time.monotonic(),meta)
+    return meta
 
 
 def windows_download(archive=None):
@@ -297,30 +344,31 @@ def windows_download(archive=None):
     if os.name!="nt":
         raise ValueError("windows proxy")
     exe=Path(os.environ["SystemRoot"])/"System32"/"WindowsPowerShell"/"v1.0"/"powershell.exe"
-    script=WINDOWS_DOWNLOAD
+    limit=REPO_MAX if archive and archive.startswith("https://codeload.github.com/") else MAX
+    script=WINDOWS_DOWNLOAD.replace("12582912",str(limit))
     if archive:
-        # Only validated codeload URLs, never interpolate user input into PowerShell.
+        # Only validated GitHub API and codeload URLs, never interpolate user input into PowerShell.
         script=script.replace("[Uri]'"+URL+"'", "[Uri]$env:HUB_ARCHIVE_URL").replace("$step -ne 0","$true")
     try:
         result=subprocess.run([str(exe),"-NoProfile","-NonInteractive","-Command",script],
                               env={**os.environ,"HUB_ARCHIVE_URL":archive or ""},
                               stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
-                              timeout=40,creationflags=subprocess.CREATE_NO_WINDOW)
+                              timeout=100 if limit==REPO_MAX else 40,creationflags=subprocess.CREATE_NO_WINDOW)
     except subprocess.TimeoutExpired:
         raise TimeoutError() from None
     except OSError:
         raise ValueError("powershell") from None
-    return windows_result(result.returncode,result.stdout)
+    return windows_result(result.returncode,result.stdout,limit)
 
 
-def windows_result(code,raw):
+def windows_result(code,raw,limit=MAX):
     if 400<=code<600:
         raise urllib.error.HTTPError(URL,code,"HTTP",{},None)
     if code==24:
         raise TimeoutError()
     if code==26:
         raise socket.gaierror()
-    if code==23 or len(raw)>MAX:
+    if code==23 or len(raw)>limit:
         raise ValueError("ZIP too large")
     if code:
         raise ValueError({21:"system proxy",22:"redirect",25:"windows tls",

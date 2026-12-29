@@ -174,3 +174,34 @@ class UpdateTests(TestCase):
             self.assertIn("Windows 프록시 인증",result["diagnostic"])
             self.assertFalse(result["connected"])
             self.assertEqual(self.data.read_text(),"preserve")
+
+
+class RepositoryDownloadTests(TestCase):
+    def test_size_limit_and_proxy(self):
+        blob=b"x"*(updater.MAX+1)
+        with mock.patch("updater.urllib.request.build_opener") as make:
+            response=make.return_value.open.return_value.__enter__.return_value
+            response.read.return_value=blob
+            self.assertEqual(len(updater.repo_download("demo/test","main",False)),len(blob))
+            response.read.assert_called_once_with(64*1024*1024+1)
+        self.assertIs(updater.windows_result(0,blob,updater.REPO_MAX),blob)
+        with self.assertRaises(ValueError):
+            updater.windows_result(0,blob)
+        with self.assertRaises(ValueError):
+            updater.windows_result(23,b"",updater.REPO_MAX)
+
+    def test_commit_time_and_large_branch(self):
+        server=SimpleNamespace(windows_proxy=True)
+        sha="1"*40
+        item=dict(sha=sha,message="fix\nbody",committer={"date":"2026-12-29T01:05:00Z"})
+        with mock.patch.object(updater,"windows_download",return_value=json.dumps(item).encode()) as win:
+            result=updater.public_commit(server,"demo/test",sha)
+            self.assertEqual(result["subject"],"fix")
+            self.assertEqual(result["committedAt"],1798506300000)
+            self.assertEqual(updater.public_commit(server,"demo/test",sha),result)
+            self.assertEqual(win.call_count,1)
+            win.return_value=json.dumps([dict(sha=sha,commit=item)]).encode()
+            self.assertEqual(updater.public_commit(server,"demo/test","","work/demo")["commit"],sha)
+            self.assertIn("work%2Fdemo",win.call_args.args[0])
+            win.side_effect=TimeoutError()
+            self.assertEqual(updater.public_commit(server,"demo/test","2"*40),{})

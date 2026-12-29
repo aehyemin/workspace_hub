@@ -185,6 +185,15 @@ small,.pill,.src,.status,.navfoot,aside small,.message time{font-size:max(12px,.
 .workline small{display:block;margin-top:5px;font-size:12px;color:#65716d}
 .workline button.grow{min-width:0;overflow-wrap:anywhere}
 @media(max-width:740px){.workcols{grid-template-columns:1fr;gap:10px}}
+.gitnews{background:#fff;border:1px solid #d7e5de;border-radius:12px;margin:14px 0 18px;padding:0 19px 10px}
+.gitnews h2{font-size:15px;margin:16px 0 6px}
+.gitrow{padding:12px 0;overflow-wrap:anywhere}
+.gitrow+.gitrow{border-top:1px solid #dfebe5}
+.gitrow .flex{flex-wrap:wrap;gap:8px}
+.gitrow p,.gitrow .sub{margin:6px 0}
+.newgit{background:#08715d;color:#fff;font-weight:600;padding:2px 8px;border-radius:6px;font-size:12px}
+.gptshortcut{background:#f5f8f7;border-radius:10px;display:flex;align-items:center;gap:12px;text-align:left;width:100%;padding:12px 16px;margin:12px 0}
+.gptshortcut .grow{min-width:0}
 </style>
 <aside></aside><main><button id="menu" aria-label="메뉴 펼치기" onclick="toggleSide()"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" fill="none"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M8 3v14"/></svg></button><article></article></main><dialog></dialog><div id="toast" role="status"></div>
 <script>
@@ -211,7 +220,7 @@ const tasks=samples.slice();
 function isSample(t){return !!window.reader&&samples.some(x=>x.every((v,i)=>i===3||t[i]===v))}
 function todayDate(){const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
 function fold(title,body){return '<details class="fold"><summary>'+title+'</summary>'+body+'</details>'}
-function go(i){if(i===4||i===5)i+=7;category=-1;page=i;filter=i===2&&window.reader||i===3&&window.reader&&repos.data.length&&!repos.data.some(r=>r.who==='팀 저장소')?1:0;$('aside').classList.remove('open');render();scrollTo(0,0)}
+function go(i,tab){if(i===4||i===5)i+=7;category=-1;page=i;filter=i===2&&window.reader||i===3&&window.reader&&repos.data.length&&!repos.data.some(r=>r.who==='팀 저장소')?1:0;if(tab!==undefined)filter=tab;$('aside').classList.remove('open');render();scrollTo(0,0)}
 function modal(title,body){$('dialog').scrollTop=0;$('dialog').innerHTML='<h2>'+title+'<button class="right" aria-label="닫기" onclick="closeBox()">'+icon('x')+'</button></h2>'+body;if(!$('dialog').open)$('dialog').showModal()}
 const popup=$('dialog');
 let outsideStart=false;
@@ -405,19 +414,67 @@ const repos=(()=>{
   const key=r=>r.repo+'@'+r.branch;
   let approved=[],polling=false;
   const errors=new Map();
+  const readHere=new Map();
+  function feed(){
+    return data.flatMap((r,i)=>{
+      const h=r.remoteHead||r.history?.[0];
+      if(!h)return [];
+      const k='hub.seen.'+JSON.stringify([r.repo,r.branch,r.folder||'']);
+      const id=String(h.commit||h.time);
+      let seen=readHere.get(k);
+      try{seen=localStorage.getItem(k)||seen}catch{}
+      return [{r,i,h,k,id,fresh:seen!==id}]
+    }).sort((a,b)=>Number(b.fresh)-Number(a.fresh)||b.h.time-a.h.time)
+  }
+  function markRead(i){
+    for(const row of feed())if(i===row.i){
+      readHere.set(row.k,row.id);
+      try{localStorage.setItem(row.k,row.id)}catch{}
+    }
+    render()
+  }
+  function when(ms){
+    if(!ms)return '';
+    const date=new Date(ms);
+    if(!Number.isFinite(date.getTime()))return '';
+    const fmt=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+    const minutes=Math.floor((Date.now()-ms)/60000);
+    return fmt.format(date)+' KST'+(minutes>=0&&minutes<60?' · '+(minutes?minutes+'분 전':'방금'):'')
+  }
+  function updatesPanel(home){
+    const changes=feed(),fresh=changes.filter(x=>x.fresh);
+    const rows=home?fresh:changes;
+    if(!rows.length)return '';
+    return '<section class="gitnews">'+heading('GitHub '+(fresh.length?'새 변경 '+fresh.length+'곳':'최근 변경'),home?3:null)+rows.map(({r,i,h,fresh})=>{
+      const analysis=r.codeLog?.find(a=>a.time===h.summaryTime);
+      const where=r.repo+(h.limited?' / 브랜치 전체':r.folder?' / '+r.folder:'')+' · '+r.branch;
+      const detail=h.files.map(([path,kind])=>kind+' '+path).join(' · ')+(h.count>h.files.length?' 외 '+(h.count-h.files.length)+'개':'');
+      return '<div class="gitrow"><div class="flex">'+(fresh?'<span class="newgit">새 변경</span>':'')+'<strong>'+esc(h.person||assignee(r))+' · '+esc(where)+'</strong><b class="right">'+(h.count?h.count+'개 파일 변경':'새 커밋')+'</b></div>'+
+        '<div class="sub">'+(h.committedAt?'커밋 '+when(h.committedAt)+'　·　':'커밋 시각 미확인　·　')+'허브 확인 '+when(h.time)+'</div>'+
+        (h.limited?'<p>ZIP 64MB 초과 · 브랜치 커밋만 확인했어. 파일 변경과 코드 분석은 갱신되지 않았어.</p>':'')+
+        (h.subject?'<p><b>'+esc(h.subject)+'</b></p>':'')+
+        (analysis?'<p>'+esc(String(analysis.completed).slice(0,180))+'</p>':'')+
+        '<p class="sub">'+esc(detail)+'</p><div class="flex">'+link({...r,commit:''},h.commit)+(fresh?'<button class="link right" onclick="repos.markRead('+i+')">읽음 처리</button>':'')+'</div></div>'
+    }).join('')+'</section>'
+  }
   function applySnapshot(r,snap,name){
     const records=Object.entries(snap.files).filter(([path])=>!r.folder||path.startsWith(r.folder+'/'));
     if(!records.length&&(!r.files||!r.folder||!snap.commit))throw Error('지정한 폴더에 파일이 없어. ZIP과 폴더 이름을 확인해.');
+    delete r.remoteHead;delete r.limited;
     const next=new Map(records),changes=[];
     if(r.files){
       next.forEach((v,k)=>{if(r.files.get(k)!==v)changes.push([k,r.files.has(k)?'수정':'추가'])});
       r.files.forEach((v,k)=>{if(!next.has(k))changes.push([k,'삭제'])});
     }
     if(!r.files||changes.length||snap.commit&&r.commit!==snap.commit){
-      if(r.files&&changes.length){
-        r.history=[{time:Date.now(),person:r.who==='팀 저장소'?r.person||'':'',count:changes.length,files:changes.slice(0,3),commit:snap.commit||''},...(r.history||[])].slice(0,100)
+      if(r.files&&(changes.length||(!r.folder&&r.commit&&snap.commit&&r.commit!==snap.commit))){
+        r.history=[{time:Date.now(),committedAt:snap.committedAt,subject:snap.subject,person:r.who==='팀 저장소'?r.person||'':'',count:changes.length,files:changes.slice(0,3),commit:snap.commit||''},...(r.history||[])].slice(0,100)
       }
       r.answer='';r.changes=changes;r.first=!r.files;r.files=next;r.file=name;r.commit=snap.commit||'';
+    }
+    if(snap.commit&&snap.commit===r.commit&&snap.committedAt){
+      r.committedAt=snap.committedAt;r.subject=snap.subject;r.timedCommit=snap.commit;
+      if(r.history?.[0]?.commit===snap.commit)Object.assign(r.history[0],{committedAt:snap.committedAt,subject:snap.subject})
     }
     const token=snap.team?.[r.folder||''];
     if(typeof token==='string'&&processed.get(r)===token){
@@ -454,7 +511,7 @@ const repos=(()=>{
     const r=data[i];
     if(window.teamView||!r)return;
     const enabled=!approved.includes(key(r));
-    if(enabled&&!confirm(r.repo+' · '+r.branch+' 공개 ZIP을 시작할 때, 전체 새로고침 때, 10분마다 GitHub에서 받을까? 저장소와 브랜치 이름만 요청에 사용해.'))return;
+    if(enabled&&!confirm(r.repo+' · '+r.branch+' 공개 ZIP을 시작할 때, 전체 새로고침 때, 10분마다 GitHub에서 받을까? 공개 저장소 이름과 브랜치, 커밋 번호로 GitHub에서 시각과 제목도 확인해.'))return;
     try{
       approved=await reader.input('/public-repos',JSON.stringify({repo:r.repo,branch:r.branch,enabled}));
       errors.delete(key(r));render();
@@ -475,6 +532,16 @@ const repos=(()=>{
           const snap=await reader.input('/public-repos',JSON.stringify({repo:r.repo,branch:r.branch,teamFolders:data.filter(x=>key(x)===k).map(x=>x.folder||'')}));
           if(!approved.includes(k))continue;
           for(const x of data.filter(x=>key(x)===k&&!x.loading)){
+            if(snap.limited){
+              errors.delete(k);
+              const previous=x.remoteHead?.commit||x.timedCommit||x.commit;
+              x.limited=true;
+              if(previous&&previous!==snap.commit){
+                x.remoteHead={...snap,time:Date.now(),count:0,files:[]};changed++
+              }
+              x.timedCommit=snap.commit;x.committedAt=snap.committedAt;x.subject=snap.subject;
+              continue
+            }
             const before=x.files;
             try{applySnapshot(x,snap,'GitHub · '+x.branch);if(before!==x.files)changed++}
             catch(e){errors.set(k,e.message)}
@@ -497,17 +564,20 @@ const repos=(()=>{
   function cards(who,compact=false,manage=false){
     return data.map((r,i)=>{
       if(who&&r.who!==who)return '';
-      const status=!r.files?'ZIP 대기':r.first?'첫 ZIP · 비교 기준':r.changes.length+'개 파일 변경';
+      const status=r.limited?'커밋만 조회':!r.files?'ZIP 대기':r.first?'첫 ZIP · 비교 기준':r.changes.length+'개 파일 변경';
       const summary=r.changes?.slice(0,3).map(([n,t])=>n+' '+t).join(' · ')||'';
       return `<section class="panel" style="overflow-wrap:anywhere"><div class="flex"><b class="green">${esc(assignee(r))}</b>${badge(esc(r.who))}<small class="right">${status}</small></div>
       <h3>${esc(r.repo)} ${r.folder?' / '+esc(r.folder):''}</h3>
-      ${manage&&window.reader&&!window.teamView?'<button class="outline" onclick="repos.toggle('+i+')">'+(approved.includes(key(r))?'GitHub 자동 조회 끄기':'공개 GitHub 자동 조회 켜기')+'</button>':''}
+      ${r.timedCommit&&(r.limited||r.timedCommit===r.commit)?'<div class="sub">브랜치 최신 커밋 '+when(r.committedAt)+' · '+esc(r.subject||'')+'</div>':''}
+      ${window.reader&&!window.teamView?'<small>'+(approved.includes(key(r))?'자동 조회 중 · 10분 간격':'자동 조회 꺼짐 · 수동 ZIP')+'</small> ':''}
+      ${window.reader&&!window.teamView?'<button class="outline" onclick="repos.toggle('+i+')">'+(approved.includes(key(r))?'GitHub 자동 조회 끄기':'공개 GitHub 자동 조회 켜기')+'</button>':''}
+      ${r.limited?'<p>ZIP 64MB 초과 · 브랜치 커밋만 자동 조회 중이야. 파일 목록과 코드 분석은 이전 기준이야.</p>':''}
       ${errors.has(key(r))?'<p role="alert">'+'저장소 조회 실패 · '+esc(r.repo)+' · '+esc(errors.get(key(r)))+'</p>':''}
       ${!compact&&r.files?`<details class="repo-files" ontoggle="if(this.open)repos.searchFiles(${i})"><summary>전체 파일 · ${r.files.size}개</summary><input type="search" placeholder="파일명 또는 경로 검색" aria-label="저장소 파일 검색" id="fileSearch${i}" oninput="repos.searchFiles(${i})"><div id="fileList${i}"></div></details>`:''}
       ${!compact&&!r.files?'<p class="sub">설정에서 공개 저장소 자동 조회를 켜거나 자료 추가에서 ZIP을 선택해.</p>':''}
       ${summary?'<p>'+esc(summary)+'</p>':''}
       ${!compact&&r.changes?.length?'<details><summary>변경 파일 전체</summary>'+r.changes.map(([n,t])=>'<p>'+badge(esc(t))+' '+esc(n)+'</p>').join('')+'</details>':''}
-      <div class="flex">${link(r)}${manage?'<button class="link right" onclick="repos.form('+i+')">수정</button>':''}</div>
+      <div class="flex">${r.limited?link({...r,folder:''},r.timedCommit):link(r)}${manage?'<button class="link right" onclick="repos.form('+i+')">수정</button>':''}</div>
       ${r.codeStatus?'<p class="sub">'+esc(r.codeStatus)+'</p>':''}
       ${!compact&&r.codeCurrent&&r.codeLog?.length?'<p><b>'+esc(r.codeLog[0].part)+'</b> · '+esc(r.codeLog[0].completed)+'</p>':''}
       ${!compact&&!r.codeCurrent&&!window.teamView&&r.changes?.length?'<button class="outline" onclick="repos.review('+i+')">변경 내용 검토 요청</button>':''}
@@ -520,7 +590,7 @@ const repos=(()=>{
     if(selected)return link({...selected,commit:''},r.commit||r.linkedCommit);
     return r.repo?link({repo:r.repo},r.commit):'';
   }
-  return {codeJobs,applyCode,form,save,load,poll,toggle,applySnapshot,errors,cards,searchFiles,fileList,link,parse,sha,recordLink,data,
+  return {feed,markRead,updatesPanel,codeJobs,applyCode,form,save,load,poll,toggle,applySnapshot,errors,cards,searchFiles,fileList,link,parse,sha,recordLink,data,
     review(i){localDesk.review('repo',i)},
     preview(i){const r=data[i];return JSON.stringify({area:r.area,folder:r.folder,changes:r.changes?.slice(0,250),commit:r.commit},null,2)}
   };
@@ -975,10 +1045,21 @@ const mix=(()=>{
     }else route(entry,group);
     return group
   }
+  function gptRows(){
+    const seen=new Set(),out=[];
+    groups.forEach((g,j)=>g.items.forEach((r,i)=>{
+      if(r.type!=='ChatGPT'||!allowedGPT(r)||seen.has(r.id))return;
+      seen.add(r.id);
+      let summary='';
+      try{summary=plain(JSON.parse(r.text).summary)}catch{}
+      out.push({g,j,r,i,summary:summary||r.done?.[0]||r.discussion?.[0]||r.goal||r.todo?.[0]||''})
+    }));
+    return out.sort((a,b)=>epoch(b.r.codeTime)-epoch(a.r.codeTime))
+  }
   function parseGPT(x,file){
     if(Array.isArray(x))return x.flatMap(v=>parseGPT(v,file));
     if(!x||typeof x!=='object')return [];
-    const nested=Array.isArray(x.tasks)?parseGPT(x.tasks,file):[];
+    const nested=Array.isArray(x.tasks)?parseGPT(x.tasks.map(t=>t&&typeof t==='object'&&!Array.isArray(t)&&!('chatgpt_project' in t)&&plain(x.chatgpt_project)?{...t,chatgpt_project:x.chatgpt_project}:t),file):[];
     const project=window.reader?.gptProject?.();
     if(project&&plain(x.chatgpt_project)!==project)return nested;
     if('tasks' in x)x={...x,tasks:undefined};
@@ -1000,7 +1081,7 @@ const mix=(()=>{
     return [{type:'ChatGPT',id:plain(x.chatgpt_project)&&plain(x.task_id)?JSON.stringify([plain(x.chatgpt_project),plain(x.repository),plain(x.task_id),plain(x.source_commit)]):(plain(x.task_id)||title)+'|'+(plain(x.source_commit)||file)+'|'+JSON.stringify(versions)+'|'+goal,
       title,codeTime:x.code_modified_at||x.updated_at,repo:repos.parse(plain(x.repository)),commit:repos.sha(x.source_commit),versions,goal,done,todo,decisions,discussion,rejected,validation,risks:values(x.risks),text:JSON.stringify(x,null,2)},...nested];
   }
-  async function addFile(f){
+  async function addFile(f,show=false){
     if(!f)return;
     const at=group;
     try{
@@ -1009,12 +1090,12 @@ const mix=(()=>{
       if(/\.zip$/i.test(f.name)){
         if(!window.reader)throw Error('ZIP은 run.bat으로 실행하거나 압축을 풀고 JSON을 선택해.');
         records=await reader.input('/gpt-zip',f);
-      }else records=JSON.parse(await f.text());
+      }else records=JSON.parse((await f.text()).replace(/^\uFEFF/,''));
       const rows=parseGPT(records,f.name);
       if(!rows.length&&window.reader?.gptProject?.())throw Error('선택한 ChatGPT 프로젝트와 일치하는 기록이 없어.');
       if(!rows.length)throw Error('지원하는 GPT 작업 기록이 없어. .agent/review.json 형식을 확인해.');
       if(at!==group)throw Error('업무가 바뀌었어. 파일을 다시 선택해.');
-      const ids=rows.map(put);go(8);toast(ids.length===1?groups[ids[0]].name+'에 연결했어.':'GPT 기록 '+ids.length+'건 연결');
+      const ids=rows.map(r=>{if(!at){const old=groups.findIndex((g,i)=>i&&g.items.some(x=>x.type==='ChatGPT'&&x.id===r.id));if(old>0){route(r,old);return old}}return put(r)});if(show)go(2,2);else go(8);toast(ids.length===1?groups[ids[0]].name+'에 연결했어.':'GPT 기록 '+ids.length+'건 연결');
     }catch(e){toast(e instanceof SyntaxError?'JSON 형식을 확인해.':e.message)}
   }
   let directoryIndex=new Map();
@@ -1073,8 +1154,9 @@ const mix=(()=>{
   function syncRepo(r,reviews){
     const entry=gitEntry(r);
     syncEntry(entry,'',entry.title.slice(0,90));
-    if(r.who==='내 저장소'&&!r.folder&&reviews?.length){
+    if(r.who==='내 저장소'&&reviews?.length){
       for(const gpt of parseGPT(reviews,r.repo)){
+        if(r.folder&&!gpt.versions.some(v=>v.path.startsWith(r.folder+'/')))continue;
         if(gpt.repo&&gpt.repo.toLowerCase()!==r.repo.toLowerCase())continue;
         syncEntry({...gpt,repoRef:r},'',gpt.title.slice(0,90));
       }
@@ -1380,14 +1462,25 @@ const mix=(()=>{
   return {view,progressRows,dashboard,diff,edit,checkUpdates,unsaved,autoSessions,applySession,autoWork,applyWork,workPlan,existingNames:()=>groups.slice(1).map(g=>g.name),
     reload(){if(confirm('저장하지 않은 변경을 버리고 최신 업무를 다시 열까?'))location.reload()},
     search(match){return list(groups,(g,i)=>'<button class="item" onclick="closeBox();mix.open('+i+')">'+esc(g.name)+'</button>',g=>match([g.name,g.memo])||g.items.some(r=>match([r.title,r.type])))},
-    groupOptions(){return groups.map((g,i)=>'<option '+(group===i?'selected':'')+'>'+esc(g.name)+'</option>').join('')},
+    groupOptions(){return groups.map((g,i)=>'<option>'+esc(i?g.name:'자동 연결')+'</option>').join('')},
+    gptHome(){
+      if(!window.reader)return '';
+      const rows=gptRows(),name=window.reader.gptProject?.()||'';
+      const summary=rows.length?rows.slice(0,2).map(x=>x.r.title).join(' · ')+(rows.length>2?' 외 '+(rows.length-2)+'건':''):
+        window.teamView?'공유된 기록 없음':'기록 파일을 가져오면 여기에 표시돼.';
+      return '<button class="gptshortcut" onclick="go(2,2)">'+icon('activity')+'<div class="grow"><strong>ChatGPT 작업 기록 · '+rows.length+'건</strong> '+esc(name)+'<div class="sub">'+esc(cut(summary,105))+'</div></div>'+icon('next')+'</button>'
+    },
     gptActivity(){
-      const project=window.reader?.gptProject?.();
-      const rows=groups.flatMap((g,j)=>g.items.map((r,i)=>({g,j,r,i}))).filter(({r})=>r.type==='ChatGPT'&&allowedGPT(r));
-      const title=project?esc(project)+' · ChatGPT 작업 기록':'ChatGPT 작업 기록';
-      return heading(title+' · '+rows.length+'건')+(rows.map(({g,j,r,i})=>
-        '<button class="homejump" onclick="mix.open('+j+');mix.original('+i+')"><div class="grow"><strong>'+esc(r.title)+'</strong><div class="sub">'+esc(g.name)+' · '+esc(r.repo||'직접 가져옴')+'</div><p>'+esc(cut(r.goal||r.done?.[0]||'',140))+'</p></div>'+icon('next')+'</button>'
-      ).join('')||'<p class="soft">아직 가져온 기록이 없어. 내 저장소의 작업 기록이나 자료 추가에서 선택한 JSON이 여기에 표시돼.</p>')
+      const project=window.reader?.gptProject?.(),rows=gptRows();
+      const all=new Set(groups.flatMap(g=>g.items.filter(r=>r.type==='ChatGPT').map(r=>r.id))).size;
+      const title=(project?esc(project)+' · ':'')+'ChatGPT 작업 기록';
+      return heading(title+' · '+rows.length+'건')+
+        (window.teamView?'':'<div class="flex"><span class="grow sub">내 저장소의 작업 기록 또는 직접 가져온 파일이 표시돼. 업무 저장을 눌러야 다시 열어도 남아.</span><button class="outline" onclick="addMaterial()">기록 가져오기</button></div>')+
+        (all>rows.length?'<p class="sub">현재 프로젝트 필터로 '+(all-rows.length)+'건이 숨겨져 있어.</p>':'')+
+        (rows.map(({g,j,r,i,summary})=>
+          '<button class="homejump" onclick="mix.open('+j+');mix.original('+i+')"><div class="grow"><strong>'+esc(r.title)+'</strong>'+
+          '<p>'+esc(cut(summary,240))+'</p><div class="sub">'+esc(r.repo||'직접 가져옴')+(r.codeTime?' · '+esc(String(r.codeTime).slice(0,16)):'')+'</div></div>'+icon('next')+'</button>'
+        ).join('')||'<p class="soft">'+(window.teamView?'공유된 작업 기록이 없어.':'개인 ChatGPT 계정은 직접 동기화되지 않아. '+esc(project?project+'-context.json':'작업 기록 JSON')+' 파일을 선택해.')+'</p>')
     },
     sharedActivity(k){return groups.map((g,j)=>g.items.map((r,i)=>r.type===['','OpenCode','ChatGPT','Obsidian'][k]?'<button class="item" onclick="mix.open('+j+');mix.original('+i+')">'+esc(g.name+' · '+r.title)+'</button>':'').join('')).join('')||empty},
     enable(v){groups[group].handoff=v;render()},
@@ -1563,26 +1656,26 @@ function importMaterial(form){
  if(kind==='git'){
    const i=+f.repo.value;go(3);filter=repos.data[i].who==='내 저장소'?1:0;render();return repos.load(i,file)
  }
- mix.choose(f.dest.selectedIndex);return mix.addFile(file)
+ mix.choose(f.dest.selectedIndex);return mix.addFile(file,true)
 }
 function progressPanel(){return `${window.reader&&!window.teamView?'<div class="soft"><b>진행 상황</b><p id="syncStatus" role="status">'+esc(reader.syncStatus?.()||'로컬 자료 확인 중…')+'</p><p class="sub" role="status" id="updateIssue">'+esc(reader.updateIssue?.()||'')+'</p>'+(reader.analysisPanel?.()||'')+'</div>':''}`}
 function render(){
-const count=window.reader?0:updates.filter(u=>!u[7]).length,today=t=>!t[3]&&!isSample(t)&&(t[2]==='오늘'||t[2]===todayDate()),n=tasks.filter(today).length;
+const count=window.reader?repos.feed().filter(x=>x.fresh).length:updates.filter(u=>!u[7]).length,today=t=>!t[3]&&!isSample(t)&&(t[2]==='오늘'||t[2]===todayDate()),n=tasks.filter(today).length;
 const nav=i=>`<button class="${page===i||i===0&&page===1?'active':''}" onclick="go(${i})">${i<4?icon(icons[i]):i===7?icon('settings'):i===8?icon('star'):i===9?icon('git'):i===10?icon('folder'):dot(i-4)}${names[i]}${i===3&&count?'<span class="count">'+count+'</span>':''}</button>`;
 $('aside').innerHTML=`<div class="brand"><svg width="26" height="26" viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="#147460"/><path d="M6 10l8-4 8 4-8 4zM6 14l8 4 8-4M6 18l8 4 8-4" fill="none" stroke="white" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.65"/></svg>Workspace Hub<button aria-label="메뉴 접기" title="메뉴 접기" onclick="toggleSide()"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.6" fill="none"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M8 3v14"/></svg></button></div><button onclick="searchBox()">${icon('search')}검색<kbd>Ctrl K</kbd></button><hr>${[0,3,2].map(nav).join('')}<footer><button onclick="addMaterial()">${icon('plus')}자료 추가</button><button onclick="refreshHub()">${icon('reload')}전체 새로고침</button>${nav(7)}<div class="navfoot"><i></i>예시 데이터 · 12월 28일</div></footer>`;
 let html='',title=s=>'<h1>'+names[page]+'</h1><p class="lead">'+s+'</p>';
 if(page===0){
  html='<div class="flex"><h1 class="grow">팀 업무 현황</h1><button class="outline" onclick="workForm()">＋ 진행 상황</button>'+(window.reader?'<button class="primary" onclick="mix.saveLocal()">업무 저장</button>':'')+'</div>'+
  '<p class="lead">'+(window.reader?'업무 저장 시 대화와 자동 연결된 일일 메모 본문도 팀에 공유돼.':'미리보기 · 실제 자료는 run.bat으로 실행해.')+'</p>'+
- progressPanel()+peopleBoard()+
+ repos.updatesPanel(true)+mix.gptHome()+progressPanel()+peopleBoard()+
  `<button class="homejump" onclick="go(1)"><strong class="grow">할 일</strong>오늘 ${n}건 ${icon('next')}</button>`
 }
 if(page===1)html='<div class="flex"><h1 class="grow">할 일</h1><button class="primary" onclick="newTask()">＋ 새 할 일</button>'+(window.reader?'<button class="outline" onclick="mix.saveLocal()">업무 저장</button>':'')+'</div><p class="lead">기한을 정하고 끝낸 일은 완료로 표시해.</p>'+tabs(['진행 중','오늘','예정','완료'])+list(tasks,task,t=>!isSample(t)&&[!t[3],today(t),!t[3]&&!today(t)&&t[2]!=='미정',t[3]][filter]);
 if(page===2&&window.reader&&!filter)filter=1;
 if(page===2&&!window.reader)html=title('업무 분야와 작업 배경, 진행 상황을 확인해.')+tabs(window.reader?['전체 예시','OpenCode','ChatGPT','Obsidian']:['전체','OpenCode','ChatGPT','Obsidian'])+categoryBar()+heading('12월 28일 · 예시')+list(logs,log,l=>(category<0||category===l[2])&&(!filter||l[1]===['','OpenCode','ChatGPT','Obsidian'][filter]));
 if(page===3){
- const who=filter?'내 저장소':'팀 저장소',rows=activityRows();
- html=title('사람별 작업과 저장소에서 확인한 변경을 최근 순으로 보여줘.')+
+ const who=filter?'내 저장소':'팀 저장소',rows=activityRows().filter(x=>!x.source.startsWith('GitHub 변경 확인'));
+ html=title('저장소별 최신 변경과 커밋 시각을 확인해.')+repos.updatesPanel(false)+
  (rows.length?heading('최근 변경')+rows.slice(0,5).map(x=>workLine(x,true)).join('')+(rows.length>5?fold('이전 변경 '+(rows.length-5)+'건',rows.slice(5).map(x=>workLine(x,true)).join('')):''):'')+
  tabs(['팀 저장소','내 저장소'])+(repos.cards(who)||'<p class="soft">설정에서 '+who+'를 연결하면 변경 내역이 여기에 표시돼.</p>')
 }

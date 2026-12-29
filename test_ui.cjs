@@ -145,7 +145,7 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
    if(url==='/state'){if(opts.body)saved=JSON.parse(opts.body).data;return {revision:'rev',data:saved}}
    if(url==='/desktop-sessions')return sessions;
    if(url==='/desktop-conversation'){reads++;return [{role:'user',text:'질문'},{role:'assistant',text:'답변'+version}]}
-   if(url==='/public-repos')return opts.body?{files:{'paging.py':'hash'+version},commit:String(version).repeat(40)}:['owner/paging@main'];
+   if(url==='/public-repos')return opts.body?{files:{'paging.py':'hash'+version},commit:String(version).repeat(40),committedAt:Date.parse('2026-12-29T01:05:00Z'),subject:'Paging <fix>'}:['owner/paging@main'];
    throw Error('unexpected '+url);
  }})};
  ui.window=ui;vm.createContext(ui);
@@ -186,6 +186,12 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert(flat().find(r=>r.type==='Git').text.includes('수정 · paging.py'));
  assert.equal(flat().find(r=>r.id==='ses_0').refIndex,0);
  assert.equal(r.data[0].history.length,1);
+ ev('go(0)');
+ for(const word of ['GitHub 새 변경 1곳','10:05 KST','허브 확인','Paging &lt;fix&gt;','paging.py','읽음 처리'])assert(get('article').innerHTML.includes(word),word);
+ r.markRead(0);
+ assert(!get('article').innerHTML.includes('GitHub 새 변경'));
+ assert(r.updatesPanel(false).includes('Paging &lt;fix&gt;'));
+
  r.data[0].person='팀원';
  ev("manualWork.push({who:'팀원',title:'입력 검증',detail:'빈 값 처리',active:true,time:1});go(0)");
  assert(get('article').innerHTML.includes('팀원'));assert(get('article').innerHTML.includes('빈 값 처리'));
@@ -291,6 +297,12 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert(get('article').innerHTML.includes('빈 값 검사 추가'));
  assert(!get('article').innerHTML.includes('빈 값 처리 TODO'));
  assert(!get('article').innerHTML.includes('오래된 분석'));
+ m.open(0);
+ const bundle={name:'Example-context.json',text:async()=>JSON.stringify({chatgpt_project:'Example',tasks:Array.from({length:14},(_,i)=>({task_id:'task'+i,title:'검토 '+i,request:'질문',summary:'검토 요약 '+i}))})};
+ await m.addFile(bundle,true);await m.addFile(bundle,true);
+ assert(get('article').innerHTML.includes('검토 요약 13'));
+ assert(m.gptHome().includes('15건'));
+ ev('go(0)');assert(get('article').innerHTML.includes('ChatGPT 작업 기록 · 15건'));
  console.log('Project filter, team code and incremental sync OK');
 })();
 

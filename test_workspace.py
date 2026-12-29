@@ -294,6 +294,12 @@ class TeamCodeTests(TestCase):
         with mock.patch.object(hub,"public_repos",return_value=["owner/example@main"]), mock.patch.object(hub.updater,"repo_download",return_value=raw):
             snap=post("/public-repos",dict(repo,teamFolders=["src"]))
         self.assertEqual(token,snap["team"]["src"])
+        with mock.patch.object(hub,"public_repos",return_value=["owner/example@main"]), mock.patch.object(hub.updater,"repo_download",side_effect=ValueError("ZIP too large")) as download, mock.patch.object(hub.updater,"public_commit",return_value={"commit":"c"*40,"committedAt":123}):
+            for _ in range(2):
+                result=post("/public-repos",repo)
+                self.assertTrue(result["limited"])
+                self.assertNotIn("files",result)
+            self.assertEqual(download.call_count,1)
         result=post("/auto-analysis",dict(kind="team_code",entries=[dict(repo,folder="src",token=token)]))
         for _ in range(100):
             if result["done"]:

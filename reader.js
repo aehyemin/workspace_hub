@@ -406,8 +406,8 @@ window.reader = (() => {
       if(problem)parts.push(problem);
       syncStatus(parts.join(' / ')+' · '+new Date().toLocaleTimeString('ko-KR'));
       const editing=document.activeElement?.matches?.('input,textarea,select,[contenteditable]')||$('dialog').open;
-      if(!editing&&page!==7&&(manual||changed||git||full&&[0,3,7,8].includes(page)))render();
-      if(manual)toast(summary+(updateIssue?' · 허브 업데이트 오류는 설정에서 확인':''))
+      if(!editing&&page!==7&&(manual||changed||git||full&&([0,3,7,8].includes(page)||page===2&&filter===2)))render();
+      if(manual)toast((repos.feed().some(x=>x.fresh)?'GitHub 새 변경 · '+repos.feed().filter(x=>x.fresh).length+'곳 · 홈에서 확인':summary)+(updateIssue?' · 허브 업데이트 오류는 설정에서 확인':''))
     }catch(e){syncStatus('자동 연결 확인 필요 · '+e.message)}
     finally{syncing=false}
     if(config?.autoAnalysis&&(manual||!stopRequested&&(opening||changed||git||full&&repos.codeJobs().length||local&&config.localAnalysis))){

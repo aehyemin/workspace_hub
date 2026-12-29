@@ -528,14 +528,28 @@ class Handler(BaseHTTPRequestHandler):
                     if "enabled" in req:
                         rows=public_repos(self.server,key,req["enabled"] is True)
                     elif key in public_repos(self.server):
+                        limited=getattr(self.server,"oversized_repos",{})
+                        self.server.oversized_repos=limited
+                        latest=updater.public_commit(self.server,name,"",branch) if key in limited else {}
                         try:
+                            if latest and latest["commit"]==limited.get(key):
+                                raise ValueError("ZIP too large")
                             raw=updater.repo_download(name,branch,self.server.windows_proxy)
                         except Exception as exc:
-                            raise ReaderError(updater.download_error(exc,self.server.windows_proxy)+" · ZIP 선택으로도 갱신할 수 있어.") from None
-                        try:
-                            rows=repo_snapshot(raw,self.server,(name,branch,req.get("teamFolders")) if req.get("teamFolders") else None)
-                        except ValueError:
-                            raise ReaderError("저장소 ZIP을 확인해. 기존 기록은 유지했어.") from None
+                            if str(exc)!="ZIP too large":
+                                raise ReaderError(updater.download_error(exc,self.server.windows_proxy)+" · ZIP 선택으로도 갱신할 수 있어.") from None
+                            rows=latest or updater.public_commit(self.server,name,"",branch)
+                            if not rows:
+                                raise ReaderError("ZIP 64MB 초과 · 커밋 조회도 실패했어. GitHub에서 브랜치를 확인해.") from None
+                            limited[key]=rows["commit"]
+                            rows["limited"]=True
+                        else:
+                            limited.pop(key,None)
+                            try:
+                                rows=repo_snapshot(raw,self.server,(name,branch,req.get("teamFolders")) if req.get("teamFolders") else None)
+                                rows.update(updater.public_commit(self.server,name,rows["commit"]))
+                            except ValueError:
+                                raise ReaderError("압축 해제 후 256MB 이하, 파일 2만 개 이하인 GitHub ZIP인지 확인해.") from None
                     else:
                         raise ReaderError("호스트에서 자동 조회를 먼저 켜 줘.")
             elif self.path == "/snapshot":
