@@ -381,3 +381,54 @@ class CommitTests(TestCase):
                 server.patches.clear()
                 get.side_effect=TimeoutError()
                 self.assertEqual(job()["results"][0]["answer"]["basis"],"커밋 제목만")
+
+class DialogueAndContextTests(TestCase):
+    def test_turn_cache_and_incremental_update(self):
+        import threading
+        config=dict(url="https://example.invalid/v1",model="demo")
+        rows=[dict(role="user",text="private question",created=1),
+              dict(role="assistant",text="private answer",created=2),
+              dict(role="assistant",text="more private details",created=3)]
+        def model(kind,payload,config):
+            data=json.loads(payload)
+            return {"answer":json.dumps([dict(id=r["id"],question="질문 요약" if r["question"] else "",answer="답변 요약" if r["answer"] else "") for r in data["records"]])}
+        with TemporaryDirectory() as d,mock.patch("local_hub.ask",side_effect=model) as ask:
+            root=Path(d);stop=threading.Event();progress=lambda *a:None
+            result,cached=local_hub.analyze_dialogue(root,config,"ses_test",rows,stop,progress)
+            self.assertEqual(result,[dict(question="질문 요약",answer="답변 요약",created=1)])
+            self.assertFalse(cached)
+            self.assertEqual(ask.call_count,1)
+            self.assertTrue(local_hub.analyze_dialogue(root,config,"ses_test",rows,stop,progress)[1])
+            rows.extend([dict(role="user",text="another question"),dict(role="assistant",text="another answer")])
+            result,cached=local_hub.analyze_dialogue(root,config,"ses_test",rows,stop,progress)
+            self.assertEqual(len(result),2)
+            self.assertEqual(ask.call_count,2)
+            self.assertNotIn("private answer",ask.call_args.args[1])
+            self.assertNotIn("private answer","".join(p.read_text() for p in (root/".hub-analysis").iterdir()))
+
+    def test_shared_state_keeps_private_transcript(self):
+        with TemporaryDirectory() as d:
+            root=Path(d)
+            r=dict(id="ses_test",type="OpenCode",title="Test",text="private transcript",rows=[dict(role="user",text="private transcript")],dialogue=[dict(question="요약",answer="답변")])
+            data=dict(groups=[dict(name="미분류",items=[r])],repos=[])
+            rev=local_hub.state(root)["revision"]
+            local_hub.state(root,json.dumps(dict(revision=rev,data=data)).encode())
+            shared=local_hub.state(root,shared=True)
+            self.assertNotIn("private transcript",json.dumps(shared))
+            self.assertIn("dialogue",json.dumps(shared))
+            shared["data"]["groups"][0]["memo"]="edited"
+            local_hub.state(root,json.dumps(shared).encode(),True)
+            self.assertEqual(local_hub.state(root)["data"]["groups"][0]["items"][0]["text"],"private transcript")
+            self.assertEqual(local_hub.state(root)["data"]["groups"][0]["memo"],"edited")
+
+    def test_context_search_uses_summaries_and_sources(self):
+        data=dict(hostName="나",personReports=[dict(name="팀원",text="증분 적재 키 선정",time=7)],
+                  groups=[dict(name="업무",items=[dict(type="OpenCode",title="페이징",text="private transcript",insight=dict(goal="LIMS 페이지 조회"))])])
+        result=local_hub.context_sources(data,"증분 적재 키 선정")
+        self.assertEqual(result[0]["person"],"팀원")
+        self.assertNotIn("private transcript",json.dumps(result))
+        config=dict(url="https://example.invalid/v1",model="demo")
+        with mock.patch("local_hub.ask",return_value=dict(answer="- 증분 적재 키 선정 [1]")) as ask:
+            reply=local_hub.context_question(data,"증분 적재",config)
+        self.assertEqual(reply["sources"][0]["id"],1)
+        self.assertNotIn("private transcript",ask.call_args.args[1])

@@ -41,6 +41,20 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  m.attachSession({id:'ses_x',title:'loader.py'},[{role:'assistant',text:'<img>',edits:o.rows[0].edits}]);
  assert(el.article.innerHTML.includes('ZIP 대조 필요'));
  assert(!el.article.innerHTML.includes('<img>'));
+ el.dialog.showModal=()=>{el.dialog.open=true};
+ el.dialog.close=()=>{el.dialog.open=false};
+ m.original(1);
+ assert(el.dialog.innerHTML.includes('대화 요약 준비 중'));
+ assert(!el.dialog.innerHTML.includes('&lt;img&gt;'));
+ m.applyDialogue({id:'ses_x',updated:undefined},[{question:'수정 요청',answer:'수정한 파일 요약'}]);
+ m.original(1);
+ assert(el.dialog.innerHTML.includes('요청 요약'));
+ assert(el.dialog.innerHTML.includes('OpenCode 답변 요약'));
+ assert(el.dialog.innerHTML.includes('수정한 파일 요약'));
+ assert(!el.dialog.innerHTML.includes('&lt;img&gt;'));
+ m.original(0);
+ assert(el.dialog.innerHTML.includes('ChatGPT 답변 요약'));
+ run('closeBox()');
  let saved;
  ctx.reader={mount(){},panel(){return ""},input:async(path,body)=>{if(body)saved=JSON.parse(body).data;return {revision:'rev',data:saved}}};
  await m.restore();
@@ -78,6 +92,16 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  run('go(0)');
  for(const t of ['GitHub 업데이트','진행 상황','조회 테스트','코드그룹 판별'])assert(el.article.innerHTML.includes(t),t);
  assert(!el.aside.innerHTML.includes('프로젝트'));
+ assert(el.aside.innerHTML.includes('업무 질문'));
+ ctx.reader.input=async(path,body)=>{
+   assert.equal(path,'/context-chat');
+   assert.equal(JSON.parse(body).question,'증분 적재');
+   return {answer:'- 증분 키 선정 [1]',sources:[{id:1,title:'조회 업무',source:'사람별 진행 상황',person:'팀원',summary:'키 선정'}]};
+ };
+ run('contextChat.open()');await run("contextChat.ask({elements:{question:{value:'증분 적재'}}})");
+ assert(el.dialog.innerHTML.includes('증분 키 선정'));
+ assert(el.dialog.innerHTML.includes('참고 기록 1건'));
+ run('closeBox()');
  console.log('UI tests OK')
 })();
 
@@ -236,6 +260,8 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
      if(url==='/public-repos')return [];
      if(url==='/auto-analysis'){
        const p=JSON.parse(opts.body);
+       if(p.kind==='dialogue_summary')return {done:true,job:'dialogue',processed:p.entries.length,total:p.entries.length,cached:0,
+         results:p.entries.map((e,index)=>({index,answer:[{question:'요청 요약',answer:'답변 요약'}]}))};
        if(p.kind==='person_summary')return {done:true,job:'people',processed:p.entries.length,total:p.entries.length,cached:0,
          results:p.entries.map((e,index)=>({index,answer:e.name+'의 진행 요약'}))};
        requests.push(p);
@@ -364,6 +390,8 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
      }
      if(url==='/auto-analysis'){
        const p=JSON.parse(opts.body);
+       if(p.kind==='dialogue_summary')return {done:true,job:'dialogue',processed:p.entries.length,total:p.entries.length,cached:0,
+         results:p.entries.map((e,index)=>({index,answer:[{question:'요청 요약',answer:'답변 요약'}]}))};
        if(p.kind==='person_summary'){
          assert.equal(p.entries.length,1);
          for(const t of ['GitHub','ChatGPT','OpenCode','Obsidian'])assert(p.entries[0].sources.includes(t),t);
@@ -524,7 +552,7 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert(home.includes('변경 상세'));
  assert(home.includes('…'));
  assert(home.includes(long.trim()));
- assert(ev('peopleBoard()').includes('변경 상세'));
+ assert(ev('peopleBoard()').includes('관련 기록 보기'));
  assert(!home.includes('<b>커밋 AI 요약</b>'));
  enabled=false;await ui.reader.setup();
  assert(ui.reader.analysisHint('person_summary').includes('자동 분석을 켜고'));

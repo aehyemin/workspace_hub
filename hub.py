@@ -325,7 +325,7 @@ class AnalysisJob:
         self.kind=payload.get("kind")
         self.scope=(getattr(server,"gpt_project",""),getattr(server,"local_analysis",False))
         self.entries=payload.get("entries")
-        if self.kind not in ("session_summary","work_summary","team_code","person_summary","commit_summary") or not isinstance(self.entries,list):
+        if self.kind not in ("session_summary","work_summary","team_code","person_summary","commit_summary","dialogue_summary") or not isinstance(self.entries,list):
             raise ReaderError("분석 대상을 확인해.")
         self.areas=payload.get("areas",[])
         self.existing=payload.get("existing",[])
@@ -345,7 +345,7 @@ class AnalysisJob:
     def status(self):
         return dict(job=self.key,done=self.done,stopped=self.stop.is_set(),total=len(self.entries),
                     processed=len(self.results)+self.failures+self.waiting,waiting=self.waiting,failed=self.failures,cached=self.cached,
-                    detail=self.progress,error=self.error,results=self.results if self.done else [])
+                    detail=self.progress,error=self.error,results=self.results if self.done or self.kind=="dialogue_summary" else [])
 
     def advance(self,start,end,total):
         self.progress=f"{start+1}~{end} / {total} 구간"
@@ -388,6 +388,15 @@ class AnalysisJob:
         name=entry["name"]
         if not isinstance(name,str):
             raise ValueError()
+        if self.kind=="dialogue_summary":
+            sid=entry["id"]
+            if not SID.fullmatch(sid):raise ValueError()
+            if sid in self.allowed:rows=desktop_sessions(sid)
+            elif sid in self.server.ids:rows=conversation(self.server.folder,sid)
+            else:raise local_hub.AnalysisPending()
+            answer,cached=local_hub.analyze_dialogue(self.root,self.config,sid,rows,self.stop,self.advance,self.restore)
+            self.cached+=int(cached)
+            return answer
         if self.kind=="session_summary":
             sid=entry["id"]
             if sid not in self.allowed or not SID.fullmatch(sid):
@@ -496,7 +505,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not connections.authorized(self):return
         shared=hasattr(self.server,"owner")
-        if shared and self.path not in ("/state","/snapshot","/gpt-zip","/local","/revision"):
+        if shared and self.path not in ("/state","/snapshot","/gpt-zip","/local","/revision","/context-chat"):
             return self.send_error(403)
         if (self.headers.get("Host") != self.server.host or
                 self.headers.get("Origin") != getattr(self.server,"origin","http://" + self.server.host) or
@@ -563,6 +572,17 @@ class Handler(BaseHTTPRequestHandler):
                                 for i,g in enumerate(rows["data"]["groups"]) if i and g.get("handoff")}
                 except (ValueError,TypeError,KeyError,OSError,RecursionError,AttributeError,IndexError):
                     raise ReaderError("로컬 업무 파일을 확인해. 저장 한도는 32MB야.") from None
+            elif self.path == "/context-chat":
+                payload=json.loads(self.rfile.read(length))
+                question=payload.get("question","")
+                history=payload.get("history",[])
+                if not isinstance(question,str) or not 0<len(question.strip())<=1000 or not isinstance(history,list) or len(history)>2 or any(not isinstance(q,str) or len(q)>1000 for q in history):
+                    raise ReaderError("질문은 1000자 이내로 입력해.")
+                owner=getattr(self.server,"owner",self.server)
+                if shared and owner.team is not self.server:return self.send_error(403)
+                with self.server.lock:
+                    data=local_hub.state(self.server.workspace,shared=True).get("data") or {}
+                rows=local_hub.context_question(data,question.strip(),owner.config,history,owner.local_analysis)
             elif self.path == "/local":
                 rows = dict(root="",files=[],model={}) if shared else dict(root=str(self.server.workspace or ""),files=local_hub.files(self.server.workspace),
                             model=local_hub.gateway(self.server.config))

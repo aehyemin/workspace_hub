@@ -4,7 +4,7 @@ window.reader = (() => {
   let desktop = typeof mix!=='undefined'&&!!mix.syncSession;
   let sessions = null, current = null, messages = [], busy = false, error = '';
   let query = '', titleFilter = '', pos = 0, loaded = '';
-  const limit = 30;
+  const limit = 12;
   const active = () => page === 2 && filter === 1;
 
   async function input(path,body,team){
@@ -36,7 +36,7 @@ window.reader = (() => {
       if (!res.ok) throw Error(rows.error);
       if (session) {
         messages = rows;
-        pos = Math.max(0, Math.ceil(rows.length / limit) - 1);
+        pos = 0;
       } else {
         sessions = rows.slice().sort((a,b)=>(epoch(b.updated)||0)-(epoch(a.updated)||0));
         messages = [];
@@ -76,18 +76,19 @@ window.reader = (() => {
         target.innerHTML='<p>세션 '+sessions.length+'개 중 검색 결과가 없어. <button class="outline" onclick="reader.clearSearch()">검색 초기화</button></p>';
       return;
     }
-    const found = messages.map((m,i)=>i).filter(i=>!term || messages[i].text.toLowerCase().includes(term));
-    const last = Math.max(0,Math.ceil(found.length/limit)-1);
-    pos = Math.min(pos,last);
-    target.innerHTML = '<div class="flex"><small>메시지 '+found.length+'개 · '+(pos+1)+' / '+(last+1)+'</small>'+
+    const turns=mix.dialogueFor?.(current.id,current.updated)||[];
+    if(!turns.length){
+      target.innerHTML='<p class="soft">'+esc(analysisHint('dialogue_summary'))+'</p>';
+      return;
+    }
+    const found=turns.filter(t=>!term||(t.question+' '+t.answer).toLowerCase().includes(term));
+    const last=Math.max(0,Math.ceil(found.length/limit)-1);
+    pos=Math.min(pos,last);
+    target.innerHTML='<div class="flex"><small>질문·답변 '+found.length+'쌍 · '+(pos+1)+' / '+(last+1)+'</small>'+
       '<button class="outline right" '+(!pos?'disabled':'')+' onclick="reader.turn(-1)">이전</button>'+
       '<button class="outline" '+(pos>=last?'disabled':'')+' onclick="reader.turn(1)">다음</button></div>'+
-      found.slice(pos*limit,(pos+1)*limit).map(i=>{
-        const m = messages[i];
-        return '<section class="panel message '+(m.role==='user'?'request':'reply')+'" id="msg'+i+'"><div class="flex"><strong>'+(m.role==='user'?'나':'OpenCode')+'</strong><time>'+esc(date(m.created))+'</time>'+
-          (term?'<button class="outline right" onclick="reader.context('+i+')">앞뒤 보기</button>':'')+
-          '</div><div class="message-body">'+esc(m.text)+'</div></section>';
-      }).join('') + (found.length?'':empty);
+      found.slice(pos*limit,(pos+1)*limit).map(t=>dialogueTurn(t,'OpenCode')).join('')+(found.length?'':empty);
+
   }
 
   function show() {
@@ -98,16 +99,12 @@ window.reader = (() => {
     if (!current) view.innerHTML+='<div class="flex"><button class="outline" onclick="reader.switchSource()" '+(busy?'disabled':'')+'>'+(desktop?'작업 폴더로 돌아가기':'모든 로컬 대화방 보기')+'</button><small>'+(desktop?'모든 로컬 대화방 · 보관함과 하위 세션 제외':'작업 폴더 · CLI')+(!busy&&!error&&sessions?' · '+sessions.length+'개':'')+'</small></div>';
     if (busy) {view.innerHTML+='<p>불러오는 중…</p>';return}
     if (error) {view.innerHTML+='<p role="alert">'+esc(error)+'</p>';return}
-    view.innerHTML += '<p class="lead">'+(current?'사용자와 모델의 대화만 표시 · 한 페이지에 30개':'세션을 열면 대화 전체에서 질문과 답변을 검색할 수 있어.')+'</p>'+
-      '<input id="ocSearch" aria-label="검색" placeholder="'+(current?'이 대화의 질문과 답변 검색':'세션 제목이나 업무 분야 검색')+'"><div id="matches"></div>';
-    if(current&&messages.length){
-      const request=messages.find(m=>m.role==='user')?.text||'';
-      const result=messages.filter(m=>m.role==='assistant').pop()?.text||'';
-      view.querySelector?.('input')?.insertAdjacentHTML('beforebegin',
-        '<section class="soft" style="overflow-wrap:anywhere"><b>'+'대화 요약'+
-        '</b><p>첫 요청 · '+esc(request.slice(0,180))+'</p><p>마지막 답변 · '+esc(result.slice(0,240))+
-        '</p>'+(desktop&&!mix.excluded?.({type:'OpenCode',id:current.id})?'':'<button class="outline" onclick="reader.connect()">다시 연결 · '+esc(mix.groupName())+'</button>')+'</section>');
+    view.innerHTML += '<p class="lead">'+(current?'질문과 답변의 핵심 요약 · 시간순':'세션을 열면 질문과 답변의 요약을 확인할 수 있어.')+'</p>'+
+      '<input id="ocSearch" aria-label="검색" placeholder="'+(current?'이 대화의 요약 검색':'세션 제목이나 업무 분야 검색')+'"><div id="matches"></div>';
+    if(current&&messages.length&&(!desktop||mix.excluded?.({type:'OpenCode',id:current.id}))){
+      view.innerHTML+='<button class="outline" onclick="reader.connect()">대화 연결 후 요약</button>';
     }
+
     const input = $('#ocSearch');
     input.value = current?query:titleFilter;
     input.oninput = () => {
@@ -207,13 +204,13 @@ window.reader = (() => {
       '<label><input type="checkbox" style="width:auto" name="autoUpdate" '+(c.autoUpdate?'checked':'')+'> GitHub에서 새 버전 다운로드 후 자동 재시작</label><p class="sub">호스트 탭에서 시작할 때, 10분마다, 전체 새로고침 때 공개 저장소 aehyemin/workspace_hub의 main ZIP을 확인해. 팀 공유 중이거나 저장하지 않은 작업이 있으면 적용을 보류해.</p>'+
       '<p class="sub">업무 변경은 먼저 저장해. 폴더 변경 시 기존 파일을 이동하지 않아.</p></details><button class="primary">연결 설정 저장 후 다시 열기</button> </form>'+
       '<details class="fold"><summary>허브 수동 업데이트</summary><p>직접 다운로드가 막혀 있으면 workspace_hub-main.zip을 아래 폴더에 넣고 전체 새로고침을 눌러.</p><pre>'+esc(c.workspace+'/Updates')+'</pre><p id="updateStatus" role="status">'+esc(lastCheck)+'</p><button class="outline" onclick="reader.checkUpdate(true)">GitHub 연결 및 업데이트 확인</button></details>'+
-      '<details class="fold" '+(c.team?'open':'')+'><summary>팀 접속</summary><p>접속한 사람은 모두 저장한 대화·메모 사본과 모든 업무를 보고 편집할 수 있어. 연결하지 않은 원본은 공유하지 않아.</p>'+
+      '<details class="fold" '+(c.team?'open':'')+'><summary>팀 접속</summary><p>접속한 사람은 모두 저장한 대화 요약·메모와 모든 업무를 보고 편집할 수 있어. 연결하지 않은 원본은 공유하지 않아.</p>'+
       (c.team?'<div id="teamActive">'+teamInfo()+'<button class="outline" onclick="reader.team(null)">공유 중지</button></div>':
       '<form onsubmit="event.preventDefault();reader.team(this)">'+input('이 노트북의 고정 IPv4','ip','노트북에 할당된 주소')+'<p class="sub">기본 허용 범위는 이 IP와 같은 /24 대역이야. 예를 들어 10.1.2.3이면 10.1.2.0/24가 허용돼.</p><details><summary>사내 대역 직접 설정 · 선택</summary>'+input('허용 대역 전체 · 쉼표로 구분','peers','10.1.2.0/24, 10.2.3.0/24')+'<small>입력한 대역으로 기본 범위를 교체해. 사내에서 확인된 대역만 입력해.</small></details>'+input('포트','port','','8443','number')+
       '<button type="button" class="outline" onclick="reader.probe(this.form)">3분 연결 테스트</button><p class="sub">인증서 없이 접속만 시험해. 업무 자료와 로그인 화면은 열리지 않아.</p><div id="probeResult" role="status"></div>'+
       '<label>접속 방식<select name="protocol" onchange="reader.protocol(this.form)"><option value="https">HTTPS · 인증서 사용</option><option value="http">HTTP · 로그인 없이 바로 접속</option></select></label>'+
       '<div data-cert>'+input('이 IP가 포함된 인증서 경로 · PEM','cert')+input('서버 개인 키 경로 · PEM','key')+'</div>'+
-      '<div data-http hidden><p class="soft"><b>암호화되지 않는 연결</b><br>허용 대역에서는 누구나 로그인 없이 저장된 대화·메모와 모든 업무를 보고 편집할 수 있어. 전송 내용도 암호화되지 않아.</p><label>공유 시간<select name="minutes"><option value="30">30분</option><option value="120">2시간</option><option value="0">직접 중지할 때까지</option></select></label></div>'+'<button class="primary">팀 공유 시작</button></form>')+'</details>'
+      '<div data-http hidden><p class="soft"><b>암호화되지 않는 연결</b><br>허용 대역에서는 누구나 로그인 없이 저장된 대화 요약·메모와 모든 업무를 보고 편집할 수 있어. 전송 내용도 암호화되지 않아.</p><label>공유 시간<select name="minutes"><option value="30">30분</option><option value="120">2시간</option><option value="0">직접 중지할 때까지</option></select></label></div>'+'<button class="primary">팀 공유 시작</button></form>')+'</details>'
   }
   async function configure(form){
     if(running)return toast('홈에서 분석을 중지한 후 설정을 변경해.');
@@ -266,7 +263,7 @@ window.reader = (() => {
         const preview=await input('/team',JSON.stringify({...values,preview:true}));
         const duration=values.minutes==='0'?'직접 중지할 때까지':values.minutes+'분';
         if(!confirm('HTTP 팀 공유 · '+duration+'\n'+preview.team+'\n허용 대역 · '+preview.scope+
-          '\n\n허용 대역에서는 누구나 로그인 없이 저장된 모든 업무·대화·메모를 보고 편집할 수 있어. 암호화되지 않아 전송 내용을 가로채거나 바꿀 수 있어.\n\n사내에서 허용한 환경과 자료로 공유를 시작할까?'))return;
+          '\n\n허용 대역에서는 누구나 로그인 없이 저장된 모든 업무·대화 요약·메모를 보고 편집할 수 있어. 암호화되지 않아 전송 내용을 가로채거나 바꿀 수 있어.\n\n사내에서 허용한 환경과 자료로 공유를 시작할까?'))return;
         values.acknowledge=true;
       }
       const r=await input('/team',JSON.stringify(values));
@@ -295,7 +292,7 @@ window.reader = (() => {
     if(!config.autoAnalysis)return '설정 → 사내 게이트웨이에서 자동 분석을 켜고 전체 새로고침해.';
     if(issues.has(kind))return issues.get(kind);
     if(stopRequested)return '분석을 중지했어. 전체 새로고침으로 이어서 처리해.';
-    if(running)return phase===kind?'사내 AI가 요약 중이야.':kind==='person_summary'?'저장소와 대화를 분석한 뒤 사람별 요약을 시작해.':'저장소 확인 중이야.';
+    if(running)return phase===kind?'사내 AI가 요약 중이야.':kind==='person_summary'?'저장소와 대화를 분석한 뒤 사람별 요약을 시작해.':kind==='dialogue_summary'?'업무 요약 완료 후 질문과 답변을 순서대로 요약해.':'저장소 확인 중이야.';
     if(lastProblem)return lastProblem;
     if(kind==='person_summary'){
       const list=repos.data.filter(r=>assignee(r)===who);
@@ -334,21 +331,27 @@ window.reader = (() => {
     running=true;stopRequested=false;issues.clear();lastProblem='';
     const report=[];
     try{
-      for(const kind of ['commit_summary','team_code','session_summary','work_summary','person_summary']){
+      for(const kind of ['commit_summary','team_code','session_summary','work_summary','person_summary','dialogue_summary']){
         const sessions=kind==='session_summary';
-        const entries=kind==='commit_summary'?repos.commitJobs():kind==='person_summary'?mix.personJobs():kind==='team_code'?repos.codeJobs():sessions?mix.autoSessions():mix.autoWork();
+        const entries=kind==='commit_summary'?repos.commitJobs():kind==='person_summary'?mix.personJobs():kind==='dialogue_summary'?mix.dialogueJobs():kind==='team_code'?repos.codeJobs():sessions?mix.autoSessions():mix.autoWork();
         if(!entries.length){
           if(kind==='person_summary')mix.applyPeople([],[]);
           continue
         }
         phase=kind;
-        const label=kind==='commit_summary'?'커밋 요약':kind==='person_summary'?'사람별 진행 상황':kind==='team_code'?'저장소 코드 분석':sessions?'1단계 대화 요약':'2단계 업무 요약';
+        const label=kind==='commit_summary'?'커밋 요약':kind==='person_summary'?'사람별 진행 상황':kind==='dialogue_summary'?'질문·답변 요약':kind==='team_code'?'저장소 코드 분석':sessions?'1단계 대화 요약':'2단계 업무 요약';
         const start=Date.now();
         showModelStatus((restore?'이전 분석 확인 중':'AI 요약 중')+' · '+label+' '+entries.length+'건');
         const payload={kind,restore,entries,areas:[],existing:[]};
         let state=await input('/auto-analysis',JSON.stringify(payload));
         jobKey=state.job;
+        let shown=0;
         while(!state.done){
+          if(kind==='dialogue_summary'&&state.results?.length>shown){
+            for(const result of state.results.slice(shown))mix.applyDialogue(entries[result.index],result.answer);
+            shown=state.results.length;
+            if(active()&&!$('dialog').open&&!document.activeElement?.matches?.('input,textarea,select'))draw();
+          }
           showModelStatus((stopRequested?'중지 중':restore?'저장 결과 확인':'AI 요약 중')+' · '+label+' '+state.processed+' / '+state.total+'건 ('+Math.floor(100*state.processed/Math.max(1,state.total))+'%)'+(restore||stopRequested?'':remaining(state,Date.now()-start))+(state.detail?' · '+state.detail:''));
           await new Promise(resolve=>setTimeout(resolve,650));
           state=await input('/auto-analysis',JSON.stringify({job:jobKey,stop:stopRequested}));
@@ -361,13 +364,14 @@ window.reader = (() => {
           if(kind==='commit_summary')repos.applyCommit(entry,result.answer);
           else if(kind==='team_code')repos.applyCode(entry,result.answer);
           else if(sessions)mix.applySession(entry,result.answer);
+          else if(kind==='dialogue_summary')mix.applyDialogue(entry,result.answer);
           else mix.applyWork(entry,result.answer,plan);
         }
         if(state.failed||state.waiting){
           const msg=state.failed?label+' 실패 · '+(state.error||'모델 연결을 확인해.'):'갱신 대기 중 · 전체 새로고침해.';
           issues.set(kind,msg);lastProblem=msg
         }
-        if((kind==='commit_summary'||kind==='team_code')&&[0,3].includes(page)&&!$('dialog').open&&!document.activeElement?.matches?.('input,textarea,select'))render();
+        if((kind==='commit_summary'||kind==='team_code'||kind==='person_summary')&&[0,3].includes(page)&&!$('dialog').open&&!document.activeElement?.matches?.('input,textarea,select'))render();
         report.push(label+' '+(state.results.length-state.cached)+'건 분석 · '+state.cached+'건 재사용'+
           (state.waiting?' · '+state.waiting+'건 갱신 대기':'')+(state.failed?' · '+state.failed+'건 실패 · '+state.error:''));
         if(state.stopped||stopRequested){report.push('중지됨');break}
@@ -377,7 +381,7 @@ window.reader = (() => {
     }catch(e){lastProblem='분석 중단 · '+e.message;issues.set(phase,lastProblem);showModelStatus('자동 분석 중단 · '+e.message+' · 전체 새로고침으로 이어서 진행해.')}
     finally{
       running=false;jobKey='';showModelStatus(modelStatus);
-      if([0,3,8].includes(page)||page>=11||page===2&&[2,6].includes(filter)){
+      if([0,3,8].includes(page)||page>=11||page===2&&[1,2,6].includes(filter)){
         if(!$('dialog').open&&!document.activeElement?.matches?.('input,textarea,select'))render()
       }
     }
@@ -487,7 +491,7 @@ window.reader = (() => {
 
 
     if (!active()) return;
-    $('article').innerHTML = '<h1>자료</h1><p class="lead">대화와 메모 원문을 찾아봐.</p>'+
+    $('article').innerHTML = '<h1>자료</h1><p class="lead">대화 요약과 연결된 자료를 확인해.</p>'+
       sourceTabs()+'<div id="oc"></div>';
     if (loaded) $('article .lead').textContent += ' 마지막 조회 '+loaded;
     if (sessions===null && !busy && !error) load();
@@ -495,7 +499,7 @@ window.reader = (() => {
   }
   return {
     analyzeCode:()=>runAnalysis(false),includeLocal:()=>!!config?.localAnalysis,gptProject:()=>config?.gptProject??window.importProject??'',watchLocal,
-    analysisHint,analysisPanel,stopAnalysis,remaining,input,setup,sync,updateIssue:()=>updateIssue,syncStatus:()=>summary,isSyncing:()=>syncing,checkUpdate,install,panel,configure,team,protocol,probe,test,connect(){if(current&&!error&&!busy)mix.attachSession(current,messages)},
+    analysisHint,analysisPanel,stopAnalysis,remaining,input,setup,sync,updateIssue:()=>updateIssue,syncStatus:()=>summary,isSyncing:()=>syncing,checkUpdate,install,panel,configure,team,protocol,probe,test,connect(){if(current&&!error&&!busy){mix.attachSession(current,messages);return runAnalysis(false)}},
     refresh(){
       if(window.teamView)return mix.reload();
       if(running)return toast('AI 요약 중 · 홈에서 진행 상황을 확인해.');
