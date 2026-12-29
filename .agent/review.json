@@ -1,30 +1,27 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-022",
+  "task_id": "HUB-023",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "1f31dbdd4e48ba0938473602a84b7dd3b7cb1055",
-  "code_modified_at": "2026-12-29T01:54:13Z",
-  "title": "내 저장소와 대화·메모 종합",
-  "request": "내 저장소 코드와 업무 기록을 함께 분석",
+  "source_commit": "5284191889ad44f8c4934b13c55833ca1f5176da",
+  "code_modified_at": "2026-12-29T03:50:16Z",
+  "title": "Obsidian 일일 메모 자동 연결",
+  "request": "보관함의 일일 메모 자동 수집과 분석",
   "completed": [
-    "내 저장소 초기 코드와 변경분 분석",
-    "같은 파일의 OpenCode와 ChatGPT 기록 및 연결한 Obsidian 메모 종합",
-    "출처와 커밋 표시"
+    "기존 및 신규 일일 메모 자동 연결",
+    "내용 변경과 새 구역 분석",
+    "중복 연결 방지와 직접 제외한 구역 유지"
   ],
   "verified": [
     "Python 테스트 36개",
-    "Node 화면 및 네 출처 통합 테스트",
-    "동일 경로의 다른 저장소와 메모 전송 설정 검증"
+    "Node 화면 및 일일 메모 자동 갱신 테스트"
   ],
   "pending": [
-    "실제 사내 게이트웨이 응답 확인"
+    "실제 사내 환경 확인"
   ],
   "sha256": {
-    "index.html": "f6a64775aab8f709210ba8826ebde732068065c30afe2a00bf46ccceff56f623",
-    "reader.js": "6b29ac99a7d5fde9bf2a77b4c73b43abc107c3eb665e3d4639b080d536b840db",
-    "local_hub.py": "6eb1485309d45e7de5f0ecdf48e139d87fbdf67d87f694787d2df86659b510b9",
-    "index.md": "f8b49e21549baef439f654426e73c29a5f1e16eba2a635a5346465ad7add1d3a",
-    "test_workspace.py": "618591cb6a8057ad66da5fadf0aa8da523ce85d1a91fdea197a93e0199d3eaec",
-    "test_ui.cjs": "7f5fc92f8e291952920cae8167fb9145e2ebe1dd45c18a6a689e2b44d8155664"
+    "index.html": "b786a9aa29b09788146bd233fb3c7db925f0061b1d6d159ba339d8f12dc23990",
+    "reader.js": "b00c2ca0fc035f319159a163b42366650baee9a09e559fd135d458fd7577abd8",
+    "index.md": "4cf55681729b848296e2d85792b4a23e6b4287e0683dc1f5c64641df505f1fdb",
+    "test_ui.cjs": "5e14acb5068688752b2f65f2671d60ac083bcee57c972957800545f89ba0e30e"
   }
 }
