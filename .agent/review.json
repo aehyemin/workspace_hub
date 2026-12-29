@@ -1,27 +1,27 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-033",
+  "task_id": "HUB-034",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "7afdf4d773554a13f333c4f3e6afc8286f4e436d",
-  "code_modified_at": "2026-12-29T05:40:54Z",
-  "title": "요약 문장 전체 표시",
-  "request": "진행 상황의 말줄임표를 없애고 한 문장이 끝까지 보이게 수정",
+  "source_commit": "3df38692d17dd640ff866c099403dfbb87b4b2c7",
+  "code_modified_at": "2026-12-29T05:46:12Z",
+  "title": "홈 화면 간소화",
+  "request": "업데이트 탭처럼 간결하게 표시하되 사람별 상세 기록 유지",
   "completed": [
-    "진행 상황, 커밋, 대화 요약 항목의 글자 자르기 제거",
-    "문장 완결형 AI 요약 지침 적용",
-    "기존 캐시 요약 그대로 표시"
+    "사람별 진행 상황 한 열 목록으로 통합",
+    "기존 관련 기록과 최근 커밋 링크 유지",
+    "새 GitHub 변경 세 곳까지 직접 표시",
+    "중복 ChatGPT 바로가기 제거 및 분석 상태는 자료에서 확인"
   ],
   "verified": [
     "Python 테스트 46개",
-    "긴 문장 전체 표시 및 말줄임표 제거 UI 회귀 테스트"
+    "홈 목록·상세 기록·자료 연결·GitHub 업데이트 UI 회귀 테스트"
   ],
   "pending": [
-    "회사 PC에서 배포 적용 및 표시 확인"
+    "회사 PC에서 배포 적용 및 실제 화면 확인"
   ],
   "sha256": {
-    "index.html": "ffbc9eecaf697fbd8374d487afdc9fef323544c04ad12bf4e5cd158d5df8e959",
-    "local_hub.py": "12399742f81dc815614245ddc7d7991ca0a4a83d942faeb117f995e8d73a7ce4",
-    "test_ui.cjs": "430d0af4e072187295f0fef76838c633409cb44d4f7753584b845dd4d26b8be9",
-    "index.md": "ef227cdd1450eb4c329d90491575d692aeb5f5763955894b64365c2b44b559bd"
+    "index.html": "c06384f7a04cf9cddc5aea2f85f1afc1eb1bce6e228dda9e574624b7d4b0d97d",
+    "index.md": "1a43cc8035916075fc42f695b7b4cd1b9a948dfa2fea60d81562349a16055410",
+    "test_ui.cjs": "4ece02e312d976978bd46e5dc38ba02ee0e4eb1ddb47a152ff602a23d8bd63ee"
   }
 }
