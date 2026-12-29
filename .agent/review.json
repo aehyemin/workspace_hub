@@ -1,30 +1,32 @@
 {
   "schema_version": 1,
-  "task_id": "HUB-020",
+  "task_id": "HUB-021",
   "repository": "aehyemin/workspace_hub",
-  "source_commit": "3b5e70978374dad9a2ca65447dd9da055064fee6",
-  "code_modified_at": "2026-12-29T01:33:13Z",
-  "title": "사람별 업무 현황",
-  "request": "작업 위치와 진행 내역 확인",
+  "source_commit": "801684aa83deb785ba747d3d983507638ba93bb7",
+  "code_modified_at": "2026-12-29T01:40:28Z",
+  "title": "팀 저장소 코드 분석",
+  "request": "코드 변경과 기존 업무 이력을 종합해 담당자별 현황 갱신",
   "completed": [
-    "사람별로 한 일과 진행 중인 일 구분",
-    "대화 요약에 작업 위치와 문제 및 조치 반영",
-    "저장소 담당자 설정과 수동 진행 기록"
+    "팀 저장소 최초 소스 분석과 이후 변경분 비교",
+    "중단 시 처리 구간 재사용",
+    "사람별 코드 변경 요약과 진행 추정 구분"
   ],
   "verified": [
-    "Python 테스트 32개",
-    "Node 화면 테스트"
+    "Python 테스트 36개",
+    "Node 화면 테스트",
+    "모의 게이트웨이로 ZIP 및 자동 조회 경로 확인"
   ],
   "pending": [
-    "실제 사용자 환경 확인"
+    "실제 사내 게이트웨이 응답 확인"
   ],
   "sha256": {
-    "index.html": "7e3906d312714dd6512fb67ba235fa1405c6b368660c43ad9135e546dcf0b46d",
-    "reader.js": "c1a91234b65008c178d299f9b224d4ea7f1531ff8f8ea34c01b9e0fcecfb76da",
-    "hub.py": "7c4f1a525eee5fff5d5fe055e255c248eb19e0c0f9c30426723c6c6cb20d851a",
-    "local_hub.py": "73c15920ab619d78c4396e6915c4c075b62ed4b49c6baef52715d5b49be7a49f",
-    "index.md": "6cbcfa9bd0167eb94a05e91411974ba4cd353481ff0deeb097e9c241eb44da08",
-    "test_workspace.py": "9e080a227e4db1595b1274b873a9c200fb2f275ddc4c9ba45f1757456bfa7a0b",
-    "test_ui.cjs": "6d7fa13181a51f2e508891596f294c6813f4ced837e86ea9d365e8d6c3e46d08"
+    "index.html": "9734c3a72058f39edc0bfd93dda5605038e451364eb3178512b9561704cbc0df",
+    "reader.js": "3af6717f9bf3adb84d606845dbed7562d1494f6a567836fb2e45ed2f8eeadbf9",
+    "hub.py": "8b070803e8457373b59391325100e5bc83d7ea4f1483e21ed7bea4179f3229ed",
+    "local_hub.py": "a88d3e1fb41de37260bdfe6cb30d5c16592e8cc0aa8934824189790b09b61bb3",
+    "notes.py": "cb4507e56c48126769de8e5b0188c5aaf800934514cc1fcf7ed3eb4f551a6d3c",
+    "index.md": "2b9f4d94091dfc9fc3273524589d53c70a154e0f2672a07b813a8474ab38f7cd",
+    "test_workspace.py": "be4861f374fba8423a47f821a8cdea207d1c9e1766a7d2456ab708190c824358",
+    "test_ui.cjs": "e31929d4a7454a8fef480ee78a025c310a53da52a908da7711811a04935ccfcb"
   }
 }
