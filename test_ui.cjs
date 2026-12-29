@@ -221,9 +221,9 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert.equal(flat().find(r=>r.id==='ses_0').refIndex,0);
  assert.equal(r.data[0].history.length,1);
  ev('go(0)');
- for(const word of ['GitHub 새 변경 1곳','10:05 KST','Paging &lt;fix&gt;','paging.py','읽음 처리'])assert(get('article').innerHTML.includes(word),word);
+ for(const word of ['새 변경','10:05 KST','Paging &lt;fix&gt;','paging.py','읽음 처리'])assert(get('article').innerHTML.includes(word),word);
  r.markRead(0);
- assert(!get('article').innerHTML.includes('GitHub 새 변경'));
+ assert(!get('article').innerHTML.includes('onclick="go(3)">새 변경'));
  assert(r.updatesPanel(false).includes('Paging &lt;fix&gt;'));
 
  r.data[0].person='팀원';
@@ -564,6 +564,7 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  const homePage=get('article').innerHTML;
  assert.equal(homePage.split('class="panel people-feed"').length,2);
  assert(!homePage.includes('class="person-main"'));
+ assert(!homePage.includes('class="gitnews"'));
  assert(!homePage.includes('class="gptshortcut"'));
  assert(!homePage.includes('자료 연결 및 분석 상태'));
  assert(homePage.includes('class="person-records"'));
@@ -572,9 +573,16 @@ assert(repo.link({repo:'user/repo',folder:'src'}).includes('/commits/main/src'))
  assert.equal(ev('briefItem('+JSON.stringify(long)+')'),long.trim());
  const sentence='DataStage 데이터 적재 과정에서 서로 다른 데이터 타입으로 인해 발생한 변환 오류를 해결하기 위해 컬럼 매핑 규칙과 유효성 검사 방식을 수정함';
  assert(sentence.length>55);
- ev('personReports=[{name:hostLabel(),text:'+JSON.stringify('+ '+sentence+' (테스트 기준 정리)')+',sources:["OpenCode"]}]');
+ ev('personReports=[{name:hostLabel(),text:'+JSON.stringify('+ '+sentence+' (테스트 기준 정리)\n+ 두번째 항목은 상세에서만 표시\n+ 세번째 항목은 상세에서만 표시')+',sources:["OpenCode"]}]');
  const board=ev('peopleBoard()');
  assert(board.includes(sentence));
+ const overview=board.split('class="home-brief">').map(x=>x.split('</div>')[0]).join('');
+ assert(overview.includes(sentence));
+ assert(!overview.includes('두번째 항목은 상세에서만 표시'));
+ assert(!overview.includes('세번째 항목은 상세에서만 표시'));
+ assert(board.includes('두번째 항목은 상세에서만 표시'));
+ assert(board.includes('세번째 항목은 상세에서만 표시'));
+ assert(!board.includes('class="gitnews"'));
  assert(board.includes('<span class="brief-explain">(테스트 기준 정리)</span>'));
  assert(!board.includes('…'));
  assert(ev('updatesWorkPanel()').includes(sentence));

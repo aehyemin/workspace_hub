@@ -218,11 +218,11 @@ small,.pill,.src,.status,.navfoot,aside small,.message time{font-size:max(12px,.
 @media(max-width:640px){.person{padding:16px 17px}}
 .people-feed{padding:16px 20px;margin-top:12px}
 .people-feed>h2{font-size:15px;margin:0 0 2px}
-.person-row{padding:15px 0}
+.person-row{padding:12px 0}
 .person-row>.flex{flex-wrap:wrap;gap:8px}
 .person-row>.flex>strong{font-size:1.05rem}
 .person-row>.flex small{font-size:12px;display:inline;margin:0 0 0 4px;font-weight:400}
-.person-row .summary-bullets{margin:8px 0}
+.person-row .summary-bullets{margin:6px 0}
 .person-records{margin:6px 0 0}
 .person-records>summary{font-size:12px;color:#65716d;cursor:pointer;width:fit-content}
 .person-records>.workline{padding:11px 0}
@@ -781,7 +781,7 @@ const repos=(()=>{
     if(selected)return link({...selected,commit:''},r.commit||r.linkedCommit);
     return r.repo?link({repo:r.repo},r.commit):'';
   }
-  return {saveLinks,restoreLinks,reconnect,recoverable,brief,commitJobs,applyCommit,lastTime,feed,markRead,updatesPanel,codeJobs,applyCode,form,save,load,poll,toggle,applySnapshot,errors,cards,searchFiles,fileList,link,parse,sha,recordLink,data,
+  return {saveLinks,restoreLinks,reconnect,recoverable,brief,commitJobs,applyCommit,lastTime,feed,markRead,when,updatesPanel,codeJobs,applyCode,form,save,load,poll,toggle,applySnapshot,errors,cards,searchFiles,fileList,link,parse,sha,recordLink,data,
     review(i){localDesk.review('repo',i)},
     preview(i){const r=data[i];return JSON.stringify({area:r.area,folder:r.folder,changes:r.changes?.slice(0,250),commit:r.commit},null,2)}
   };
@@ -872,7 +872,7 @@ function activityRows(){
     for(const h of history){
       if(repos.brief(r,h.commit)||h.summaryTime&&log.some(a=>a.time===h.summaryTime))continue;
       const detail=h.files.slice(0,3).map(([p,change])=>change+' '+p).join(' · ');
-      rows.push({git:true,who:h.person||assignee(r),title:(r.folder?r.folder+' · ':'')+r.repo+' · '+h.count+'개 파일 변경',detail,source:h.committedAt?'GitHub 커밋':'GitHub 변경 확인',time:h.committedAt||h.time,displayTime:h.committedAt,link:repos.link({...r,commit:''},h.commit)})
+      rows.push({git:true,who:h.person||assignee(r),title:h.subject||(r.folder?r.folder+' · ':'')+r.repo+' · '+h.count+'개 파일 변경',detail,source:h.committedAt?'GitHub 커밋':'GitHub 변경 확인',time:h.committedAt||h.time,displayTime:h.committedAt,link:repos.link({...r,commit:''},h.commit)})
     }
   }
   manualWork.forEach((r,i)=>rows.push({...r,index:i,source:'직접 작성'}));
@@ -889,7 +889,7 @@ function people(rows){
   return [...new Set([hostLabel(),...repos.data.map(assignee),...rows.map(r=>r.who)])]
 }
 function peopleBoard(){
-  const rows=activityRows();
+  const rows=activityRows(),updates=repos.feed();
   const newest=new Map();
   for(const row of rows)newest.set(row.who,Math.max(newest.get(row.who)||0,row.time||0));
   const content=people(rows).sort((a,b)=>(newest.get(b)||0)-(newest.get(a)||0)).map(who=>{
@@ -897,18 +897,35 @@ function peopleBoard(){
     const git=mine.filter(r=>r.git&&!r.active);
     const notes=mine.filter(r=>r.index!=null);
     const evidence=mine.filter(r=>!r.git&&r.index==null||r.git&&r.active);
+    const personUpdates=updates.filter(({r,h})=>(r.who==='내 저장소'?hostLabel():h.person||assignee(r))===who);
+    const fresh=personUpdates.filter(x=>x.fresh),head=personUpdates[0];
     const report=personReports.find(p=>p.name===who&&(window.teamView||!p.sources.includes('Obsidian')||window.reader?.includeLocal?.()));
-    const reason=who==='담당자 미지정'?'설정에서 저장소 담당자를 지정해.':
-      window.reader?.analysisHint?.('person_summary',who)||'요약 준비 중';
-    const fallback=[...notes,...evidence,...git].filter(x=>x.detail&&summaryItems(x.detail).length).sort((a,b)=>(b.time||0)-(a.time||0)).slice(0,3);
-    const main=report?quickBullets(report.text,3):
-      fallback.length?bulletList(fallback.map(r=>briefItem(r.title+' · '+summaryItems(r.detail)[0]))):'<p class="sub">'+esc(reason)+'</p>';
-    const latest=git[0];
-    const detail=[...git,...evidence,...notes].map(x=>workLine(x,false,true)).join('');
+    const reason=who==='담당자 미지정'?'담당자 설정 필요':'요약 준비 중';
+    const fallback=mine.find(x=>x.detail&&summaryItems(x.detail).length);
+    let fallbackText='';
+    if(fallback){
+      if(fallback.git){
+        const a=head&&repos.brief(head.r,head.h.commit);
+        fallbackText=a?.text||(fallback.source.includes('커밋 AI 요약')?fallback.detail:fallback.source.includes('코드 분석')||fallback.source.includes('코드 변경 분석')?fallback.title+' · '+summaryItems(fallback.detail)[0]:head?.h.subject||fallback.title||fallback.detail);
+      }else{
+        fallbackText=fallback.title+' · '+summaryItems(fallback.detail)[0];
+      }
+    }else if(head){
+      fallbackText=repos.brief(head.r,head.h.commit)?.text||head.h.subject||'GitHub 변경 확인';
+    }
+    const main=report?quickBullets(report.text,1):fallbackText?quickBullets(fallbackText,1):'<p class="sub">'+esc(reason)+'</p>';
+    const latest=git[0],lastTime=head?.h.committedAt||latest?.displayTime;
+    const commitLink=head?repos.link({...head.r,commit:''},head.h.commit):latest?.link||'';
+    const rest=report?bulletList(summaryItems(report.text).slice(1)):'';
+    const history=[...git,...evidence,...notes].map(x=>workLine(x,false,true)).join('');
+    const readControls=fresh.map(({r,i})=>'<div class="flex"><span class="sub grow">'+esc(r.repo)+'</span><button class="link" onclick="repos.markRead('+i+')">읽음 처리</button></div>').join('');
+    const detail=rest+history+readControls;
     const name=esc(who)+(who===hostLabel()&&!window.teamView?' <small class="sub">나</small>':'');
     return '<div class="workline person-row"><div class="flex"><strong class="grow">'+name+'</strong>'+
-      (latest?'<span class="sub">최근 커밋'+(latest.displayTime?' · '+boardDate(latest.displayTime):'')+'</span>'+(latest.link||''):'')+'</div>'+
-      main+(detail?'<details class="person-records"><summary>관련 기록 보기</summary>'+detail+'</details>':'')+'</div>'
+      (fresh.length?'<button class="link" onclick="go(3)">새 변경'+(fresh.length>1?' '+fresh.length+'곳':'')+'</button>':'')+
+      (lastTime?'<span class="sub">'+esc(repos.when(lastTime))+'</span>':'')+commitLink+'</div>'+
+      '<div class="home-brief">'+main+'</div>'+
+      (detail?'<details class="person-records"><summary>관련 기록 보기</summary>'+detail+'</details>':'')+'</div>'
   }).join('');
   return '<section class="panel people-feed"><h2>진행 상황</h2>'+content+'</section>'
 }
@@ -1973,7 +1990,7 @@ let html='',title=s=>'<h1>'+names[page]+'</h1><p class="lead">'+s+'</p>';
 if(page===0){
  html='<div class="flex home-actions"><h1 class="grow">팀 업무 현황</h1><button class="link" onclick="go(1)">할 일</button><button class="outline" onclick="workForm()">＋ 진행 상황</button>'+(window.reader?'<button class="primary" onclick="mix.saveLocal()">업무 저장</button>':'')+'</div>'+
  (!window.reader?'<p class="lead">미리보기 · 실제 자료는 run.bat으로 실행해.</p>':'')+
- peopleBoard()+repos.updatesPanel(true)
+ peopleBoard()
 }
 
 if(page===1)html='<div class="flex"><h1 class="grow">할 일</h1><button class="primary" onclick="newTask()">＋ 새 할 일</button>'+(window.reader?'<button class="outline" onclick="mix.saveLocal()">업무 저장</button>':'')+'</div><p class="lead">기한을 정하고 끝낸 일은 완료로 표시해.</p>'+tabs(['진행 중','오늘','예정','완료'])+list(tasks,task,t=>!isSample(t)&&[!t[3],today(t),!t[3]&&!today(t)&&t[2]!=='미정',t[3]][filter]);
